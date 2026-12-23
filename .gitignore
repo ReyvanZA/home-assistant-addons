@@ -42,3 +42,6 @@ Thumbs.db
 
 # Local add-on test artifacts (volume mounted as /config during run-addon)
 config/
+
+# Checking tools installed by `make tools`
+.tools/

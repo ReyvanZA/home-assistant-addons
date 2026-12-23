@@ -1,0 +1,7 @@
+{
+  "shellcheck_findings": 2,
+  "unformatted_shell_files": 9,
+  "long_shell_functions": 8,
+  "duplicate_lines": 18,
+  "workflow_findings": 47
+}
