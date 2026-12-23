@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0.1
+
+Fork release, based on upstream 2.7.0.
+
+- **Built locally**: removed the `image:` key from `config.yaml`, so Home Assistant builds the add-on from this repository instead of pulling upstream's prebuilt image. No other changes.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal

@@ -1,13 +1,13 @@
 ---
 name: "Claude Terminal"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "2.7.0"
+version: "2.7.0.1"
 slug: "claude_terminal"
 init: false
 
-# Prebuilt images on GHCR — the Supervisor pulls these instead of building
-# locally (no build OOM, no image blobs in backups). Tag = version below.
-image: "ghcr.io/heytcass/{arch}-addon-claude-terminal"
+# Fork: no `image:` key on purpose. The Supervisor then builds the add-on
+# locally from this repository's Dockerfile instead of pulling upstream's
+# prebuilt image, so what runs is the code in this fork.
 
 # Supported architectures (armv7 dropped in 2.5.0: HAOS dropped 32-bit ARM,
 # and neither Claude Code native builds nor managed Python exist for it)
