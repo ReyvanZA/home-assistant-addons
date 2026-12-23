@@ -45,6 +45,7 @@ secrets:
 	@echo "secrets: ok"
 
 test:
+	@rm -rf .tools/coverage
 	@node --test $$(find tests -name '*.test.js' | sort)
 
 quality:

@@ -27,6 +27,7 @@ HIGHER_IS_BETTER = {
     "long_shell_functions": False,
     "duplicate_lines": False,
     "workflow_findings": False,
+    "shell_lines_exercised": True,
 }
 SLOW = {"workflow_findings"}
 
@@ -74,6 +75,14 @@ def duplicate_lines():
 def workflow_findings():
     out = run(BIN / "zizmor", "--offline", "--format", "json", ".github/workflows", ok=range(0, 15))
     return len(json.loads(out))
+
+
+def shell_lines_exercised():
+    """Distinct product lines that `make test` ran (see tests/behavior/sandbox.js)."""
+    trace = ROOT / ".tools/coverage/lines"
+    if not trace.exists():
+        sys.exit("quality: no line record found; run `make test` first")
+    return len(set(trace.read_text().split()))
 
 
 MEASURES = {name: globals()[name] for name in HIGHER_IS_BETTER if name in globals()}
