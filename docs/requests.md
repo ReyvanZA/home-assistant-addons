@@ -17,7 +17,7 @@ All fixed in 2.7.0.2. The tests that guard them carry the same numbers.
 | B3 | A slow network delayed the terminal when extra packages were set | `startup` |
 | B4 | Old login files overwrote newer ones at every start | `startup` |
 | B5 | Ctrl+Z paused Claude for good | `terminal` |
-| B6 | Publishing an image failed for an account name with capitals | not tested |
+| B6 | Publishing an image failed for an account name with capitals | no test; release 2.7.0.2 was published this way |
 | B7 | The guides described a ready-made image and the original repository | not tested |
 | B8 | An old login link could be announced again after hours | `scripts` |
 | B9 | The Home Assistant tools were missing when Claude started outside `/config` | `startup` |

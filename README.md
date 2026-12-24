@@ -19,6 +19,14 @@ To add this repository to your Home Assistant instance:
 
 A web-based terminal interface with Claude Code CLI pre-installed. This add-on provides a terminal environment directly in your Home Assistant dashboard, allowing you to use Claude's powerful AI capabilities for coding, automation, and configuration tasks.
 
+What this fork changes, compared with version 2.7.0 of the original:
+- Pasting after a right-click no longer splits the screen or ends the session, and clicking no longer overwrites your clipboard
+- Claude is told about your Home Assistant setup, and has the Home Assistant tools in every folder
+- Extra packages no longer delay or block the start
+- Home Assistant builds the add-on from the code in this repository
+
+The full list is in the [changelog](claude-terminal/CHANGELOG.md).
+
 Features:
 - Web terminal access through your Home Assistant UI
 - Pre-installed Claude Code CLI that launches automatically
@@ -44,12 +52,16 @@ Tools built by the community to enhance Claude Terminal:
 
 ## Support
 
-If you have any questions or issues with this add-on, please create an issue in this repository.
+If you have any questions or issues with this version, please create an issue in this repository, not in the original one.
 
 ## Credits
 
-This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities.
+Claude Terminal was created by **Tom Cassady** ([@heytcass](https://github.com/heytcass)). The original project is [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), and most of the code here is his work.
+
+This fork is maintained by [@ReyvanZA](https://github.com/ReyvanZA). It started from version 2.7.0 of the original. Everything changed since then is listed in the [changelog](claude-terminal/CHANGELOG.md), under versions 2.7.0.1 and later.
+
+From the original author: This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities.
 
 ## License
 
-This repository is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This repository is licensed under the MIT License, the same license as the original project - see the [LICENSE](LICENSE) file, which is kept as the original author wrote it.
