@@ -1,7 +1,7 @@
 ---
 name: "Claude Terminal"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "2.7.0.1"
+version: "2.7.0.2"
 slug: "claude_terminal"
 init: false
 
@@ -16,7 +16,7 @@ arch:
   - amd64
 
 # External resources
-url: "https://github.com/heytcass/home-assistant-addons"
+url: "https://github.com/ReyvanZA/home-assistant-addons"
 
 # Web interface configuration
 ingress: true

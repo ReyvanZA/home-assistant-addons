@@ -1,5 +1,7 @@
 # Claude Terminal for Home Assistant
 
+This is a fork of [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons) by Tom Cassady. Home Assistant builds this version itself from the code here, so installing and updating take a few minutes and need more memory than a ready-made image would.
+
 This repository contains a custom add-on that integrates Anthropic's Claude Code CLI with Home Assistant.
 
 ## Installation
@@ -8,7 +10,7 @@ To add this repository to your Home Assistant instance:
 
 1. Go to **Settings** → **Apps** and select **Install app**
 2. In the top-right corner, select the three dots menu, and select **Repositories**
-3. Add the URL: `https://github.com/heytcass/home-assistant-addons`
+3. Add the URL: `https://github.com/ReyvanZA/home-assistant-addons`
 4. Select **Add**
 
 ## Add-ons

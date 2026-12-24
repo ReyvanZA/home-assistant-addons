@@ -5,6 +5,12 @@
 
 # --- Auth status ---
 auth_status() {
+    # Logged in through the claude_code_oauth_token option: there is no file
+    if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+        echo "#[fg=colour114]Auth"
+        return
+    fi
+
     local config_dir="${ANTHROPIC_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/claude}"
 
     # Current Claude Code stores OAuth credentials in ~/.claude; older

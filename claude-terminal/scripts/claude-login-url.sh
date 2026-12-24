@@ -23,20 +23,28 @@
 # indentation (or border) would otherwise either defeat the match entirely or
 # be spliced into the middle of the reassembled URL.
 
+# With --print the link goes to stdout and nothing is saved; that is how
+# login-url-watcher.sh gets it.
+#
+# Claude runs in the first window, and stays top left if you split that one.
+# Plain "claude" would mean whichever window and half is in use, and that is
+# the wrong one as soon as you open a second one to run this command.
+
 OUT="${1:-/config/claude-login-url.txt}"
 
-url=$(tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
-    # Only an OAuth authorize link counts (checked on the reassembled URL,
-    # as in login-url-watcher.sh): Remote Control and doc links are claude.ai
-    # URLs too, and a later one must not displace the login link.
+url=$(tmux capture-pane -p -J -t "claude:^.{top-left}" -S -500 2>/dev/null | awk '
+    # Only an OAuth authorize link counts: Remote Control and doc links are
+    # claude.ai URLs too, and a later one must not displace the login link.
+    # Checked on the reassembled URL, so it holds however the path was wrapped.
     function finish() {
         if (url ~ /\/oauth\/authorize/) found = url
         url = ""; collecting = 0
     }
-    $0 ~ /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)/ {
+    # The slash after the host keeps out look-alikes such as claude.ai.evil.com
+    match($0, /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/) {
+        start = RSTART; len = RLENGTH
         finish()
-        match($0, /https:\/\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/)
-        url = substr($0, RSTART, RLENGTH)
+        url = substr($0, start, len)
         collecting = 1
         next
     }
@@ -48,6 +56,11 @@ url=$(tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
     }
     END { finish(); print found }
 ')
+
+if [ "$OUT" = "--print" ]; then
+    printf '%s\n' "$url"
+    exit 0
+fi
 
 if [ -z "$url" ]; then
     echo "No login URL found in the Claude session." >&2

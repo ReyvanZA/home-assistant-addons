@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(/tests/requirements/**)",
+      "Edit(/Makefile)",
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/quality-baseline.json)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./secrets/**)",
+      "Bash(git push --force *)"
+    ]
+  }
+}

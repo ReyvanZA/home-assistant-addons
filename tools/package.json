@@ -1,0 +1,10 @@
+{
+  "name": "claude-terminal-checks",
+  "private": true,
+  "description": "Checking tools only; nothing here ends up in the add-on",
+  "dependencies": {
+    "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
+    "jscpd": "5.4.3",
+    "secretlint": "13.1.0"
+  }
+}

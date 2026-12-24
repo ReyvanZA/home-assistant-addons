@@ -72,36 +72,24 @@ init_environment() {
     bashio::log.info "Environment initialized (HOME=${HOME})"
 }
 
-# One-time migration of existing authentication files
+# One-time migration of login files from places older versions used. Only into
+# an empty folder: the old files stay where they are, so without that check
+# they would overwrite newer ones at every start.
 migrate_legacy_auth_files() {
     local target_dir="$1"
-    local migrated=false
+    local legacy_path migrated=false
 
-    # Check common legacy locations
-    local legacy_locations=(
-        "/root/.config/anthropic"
-        "/root/.anthropic"
-        "/config/claude-config"
-        "/tmp/claude-config"
-    )
+    if [ -n "$(ls -A "$target_dir" 2>/dev/null)" ]; then
+        return 0
+    fi
 
-    for legacy_path in "${legacy_locations[@]}"; do
-        if [ -d "$legacy_path" ] && [ "$(ls -A "$legacy_path" 2>/dev/null)" ]; then
+    for legacy_path in /root/.config/anthropic /root/.anthropic /config/claude-config /tmp/claude-config; do
+        if [ -d "$legacy_path" ] && [ -n "$(ls -A "$legacy_path" 2>/dev/null)" ]; then
             bashio::log.info "Migrating auth files from: $legacy_path"
-
-            # Copy files to new location
-            if cp -r "$legacy_path"/* "$target_dir/" 2>/dev/null; then
-                # Set proper permissions
+            # "/." rather than "/*", which skips names that start with a dot
+            if cp -r "$legacy_path"/. "$target_dir/" 2>/dev/null; then
                 find "$target_dir" -type f -exec chmod 600 {} \;
-
-                # Create compatibility symlink if this is a standard location
-                if [[ "$legacy_path" == "/root/.config/anthropic" ]] || [[ "$legacy_path" == "/root/.anthropic" ]]; then
-                    rm -rf "$legacy_path"
-                    ln -sf "$target_dir" "$legacy_path"
-                fi
-
                 migrated=true
-                bashio::log.info "Migration completed from: $legacy_path"
             else
                 bashio::log.warning "Failed to migrate from: $legacy_path"
             fi
@@ -266,7 +254,8 @@ update_claude() {
         # pipe, the claude binary the script launches inherits that pipe as
         # stdin and can block forever reading from it once curl exits (#126).
         # A file plus stdin from /dev/null gives every child a closed stdin.
-        installer=$(mktemp /tmp/claude-install.XXXXXX.sh)
+        # (busybox mktemp wants the X's at the very end.)
+        installer=$(mktemp /tmp/claude-install.XXXXXX)
         if curl -fsSL --connect-timeout 10 https://claude.ai/install.sh -o "$installer" \
             && bash "$installer" </dev/null >/dev/null 2>&1 \
             && [ -x "$HOME/.local/bin/claude" ] && native_claude_runs; then
@@ -292,69 +281,52 @@ check_cpu_features() {
     fi
 }
 
-# Install persistent packages from config and saved state
+# One package per line: those from the Configuration tab plus those saved by
+# persist-install, without doubles or blank lines.
+# In the Configuration tab one entry may hold several names. Those are split,
+# but "requests >= 2" stays together (as "requests>=2"), and so does an entry
+# with a web address ("name @ https://...") or a condition ("name; ..."): half
+# of one of those would install something else.
+persistent_packages() {
+    local kind=$1
+    {
+        if bashio::config.has_value "persistent_${kind}_packages"; then
+            {
+                bashio::config "persistent_${kind}_packages" || true
+                echo # bashio leaves out the last line end
+            } | sed -E '/;| @ /b; s/[[:space:]]*([<>~!=]=+|[<>=,])[[:space:]]*/\1/g; s/[[:space:]]+/\n/g'
+        fi
+        jq -r ".${kind}_packages[]?" /data/persistent-packages.json 2>/dev/null || true
+    } | awk 'NF && $0 != "null" && !seen[$0]++'
+}
+
+# Install a list of packages with the given command. One bad name makes apk and
+# pip refuse the whole list, so after a failure each package gets its own try.
+install_packages() {
+    local kind=$1 install=$2
+    local packages package
+    mapfile -t packages < <(persistent_packages "$kind")
+    [ "${#packages[@]}" -gt 0 ] || return 0
+
+    bashio::log.info "Installing persistent $kind packages in background: ${packages[*]}"
+    # shellcheck disable=SC2086  # $install is a command with its options
+    if $install "${packages[@]}"; then
+        bashio::log.info "Persistent $kind packages installed"
+        return 0
+    fi
+    for package in "${packages[@]}"; do
+        # shellcheck disable=SC2086
+        $install "$package" || bashio::log.warning "Could not install $kind package: $package"
+    done
+}
+
+# In the background: this needs the network, and the terminal must not wait
+# for that. Until it is done, the extra tools are simply not there yet.
 install_persistent_packages() {
-    local persist_config="/data/persistent-packages.json"
-    local apk_packages=""
-    local pip_packages=""
-
-    # Collect APK packages from Home Assistant config
-    if bashio::config.has_value 'persistent_apk_packages'; then
-        local config_apk
-        config_apk=$(bashio::config 'persistent_apk_packages') || config_apk=""
-        if [ -n "$config_apk" ] && [ "$config_apk" != "null" ]; then
-            apk_packages="$config_apk"
-        fi
-    fi
-
-    # Collect pip packages from Home Assistant config
-    if bashio::config.has_value 'persistent_pip_packages'; then
-        local config_pip
-        config_pip=$(bashio::config 'persistent_pip_packages') || config_pip=""
-        if [ -n "$config_pip" ] && [ "$config_pip" != "null" ]; then
-            pip_packages="$config_pip"
-        fi
-    fi
-
-    # Also check local persist-install config file
-    if [ -f "$persist_config" ]; then
-        local local_apk local_pip
-        local_apk=$(jq -r '.apk_packages | join(" ")' "$persist_config" 2>/dev/null || echo "")
-        if [ -n "$local_apk" ]; then
-            apk_packages="$apk_packages $local_apk"
-        fi
-
-        local_pip=$(jq -r '.pip_packages | join(" ")' "$persist_config" 2>/dev/null || echo "")
-        if [ -n "$local_pip" ]; then
-            pip_packages="$pip_packages $local_pip"
-        fi
-    fi
-
-    # Trim whitespace and remove duplicates
-    apk_packages=$(echo "$apk_packages" | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
-    pip_packages=$(echo "$pip_packages" | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
-
-    # Install APK packages
-    if [ -n "$apk_packages" ]; then
-        bashio::log.info "Installing persistent APK packages: $apk_packages"
-        # shellcheck disable=SC2086
-        if apk add --no-cache $apk_packages; then
-            bashio::log.info "APK packages installed successfully"
-        else
-            bashio::log.warning "Some APK packages failed to install"
-        fi
-    fi
-
-    # Install pip packages
-    if [ -n "$pip_packages" ]; then
-        bashio::log.info "Installing persistent pip packages: $pip_packages"
-        # shellcheck disable=SC2086
-        if pip3 install --break-system-packages --no-cache-dir $pip_packages; then
-            bashio::log.info "pip packages installed successfully"
-        else
-            bashio::log.warning "Some pip packages failed to install"
-        fi
-    fi
+    (
+        install_packages apk "apk add --no-cache"
+        install_packages pip "pip3 install --break-system-packages --no-cache-dir"
+    ) &
 }
 
 # Generate Home Assistant context file for Claude sessions (background —
@@ -362,12 +334,17 @@ install_persistent_packages() {
 generate_ha_context() {
     if [ "$(bashio::config 'ha_smart_context' 'true')" != "true" ]; then
         bashio::log.info "HA Smart Context disabled in configuration"
+        # Claude would go on reading what an earlier start left behind
+        rm -f "$HOME/.claude/rules/home-assistant.md"
         return 0
     fi
 
     if [ -f /usr/local/bin/ha-context ]; then
         bashio::log.info "Generating Home Assistant context in background"
-        (/usr/local/bin/ha-context >/dev/null 2>&1 || true) &
+        (
+            /usr/local/bin/ha-context --wait >/dev/null 2>&1 \
+                || bashio::log.warning "Could not generate the Home Assistant context; run 'ha-context' in the terminal to see why"
+        ) &
     fi
 }
 

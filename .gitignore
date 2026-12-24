@@ -33,7 +33,15 @@ dist/
 # Operating System Files
 .DS_Store
 Thumbs.db
-.claude/
+# Shared Claude Code settings are part of the project; anything personal is not
+.claude/*
+!.claude/settings.json
+!.claude/agents/
+!.claude/hooks/
+!.claude/rules/
 
 # Local add-on test artifacts (volume mounted as /config during run-addon)
 config/
+
+# Checking tools installed by `make tools`
+.tools/
