@@ -1,6 +1,6 @@
 # Claude Terminal for Home Assistant
 
-Claude Code in a web terminal, as a Home Assistant add-on.
+Claude Code in a web terminal, as a Home Assistant add-on. A fork of the [original](https://github.com/heytcass/home-assistant-addons) by Tom Cassady.
 
 ![Claude Terminal Screenshot](https://github.com/heytcass/home-assistant-addons/raw/main/claude-terminal/screenshot.png)
 
@@ -61,8 +61,12 @@ See [DOCS.md](DOCS.md) for full documentation, terminal tips (scrolling, copy/pa
 
 ## Credits
 
-This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities - a perfect demonstration of what this add-on can help you accomplish.
+Claude Terminal was created by **Tom Cassady** ([@heytcass](https://github.com/heytcass)). The original project is [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), and most of the code here is his work.
+
+This fork is maintained by [@ReyvanZA](https://github.com/ReyvanZA). It started from version 2.7.0 of the original. Everything changed since then is listed in the [changelog](CHANGELOG.md), under versions 2.7.0.1 and later.
+
+From the original author: This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities - a perfect demonstration of what this add-on can help you accomplish.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](../LICENSE) file for details.
+This project is licensed under the MIT License, the same license as the original project - see the [LICENSE](https://github.com/ReyvanZA/home-assistant-addons/blob/main/LICENSE) file.
