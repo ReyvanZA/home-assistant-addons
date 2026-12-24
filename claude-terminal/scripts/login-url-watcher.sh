@@ -28,6 +28,11 @@ is_logged_in() {
     [ -n "$expires_at" ] && [ "$expires_at" -gt "$(($(date +%s) * 1000))" ] 2>/dev/null
 }
 
+# Changes with every new login. A checksum, so the login itself stays unread.
+login_stamp() {
+    cksum 2>/dev/null <"$HOME/.claude/.credentials.json" || echo none
+}
+
 # Fails when Home Assistant did not accept it, e.g. because it is still
 # starting (-f: an error page counts as a failure)
 notify() {
@@ -59,21 +64,27 @@ dismiss() {
 # it fails every time with no hint that the link is simply dead.
 dismiss
 
+# Links are looked for while you are logged in too: /login, to renew a login or
+# switch accounts, shows one while the old login still works. So the notification
+# goes when the saved login has changed, not as soon as there is a valid one.
+#
+# A link that was announced is remembered for good. It can stay on screen long
+# after it has done its work, and must not be announced again once the login
+# needs renewing.
 last_url=""
 notified=0
+stamp=""
 
 while true; do
     if tmux has-session -t claude 2>/dev/null; then
         url=$(claude-login-url --print)
-        if is_logged_in; then
-            if [ "$notified" = "1" ]; then
-                dismiss
-                notified=0
-            fi
-            # A link that is still on screen has done its work. Remember it, or
-            # it would be announced again once the login token needs renewing.
-            [ -n "$url" ] && last_url="$url"
-        elif [ -n "$url" ] && [ "$url" != "$last_url" ]; then
+        if [ "$notified" = "1" ] && [ "$(login_stamp)" != "$stamp" ] && is_logged_in; then
+            dismiss
+            notified=0
+        fi
+        if [ -n "$url" ] && [ "$url" != "$last_url" ]; then
+            # Taken before announcing, so that even a very quick login is noticed
+            stamp=$(login_stamp)
             # Not remembered unless it arrived, so a failure is tried again
             if notify "$url"; then
                 last_url="$url"

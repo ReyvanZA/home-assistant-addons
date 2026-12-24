@@ -27,6 +27,8 @@ bashio::log.warning() { log WARNING "$@"; }
 bashio::log.error() { log ERROR "$@"; }
 bashio::config() {
     local value
+    # Home Assistant does not answer: nothing comes back, and it counts as failed
+    [ ! -f "$SANDBOX/settings-down" ] || return 1
     value=$(jq -r --arg k "$1" '.[$k] | if type == "array" then .[] elif . == null then "" else . end' "$SANDBOX/options.json")
     # No line end, just like the real one
     if [ -z "$value" ]; then printf '%s' "\${2:-null}"; else printf '%s' "$value"; fi

@@ -20,6 +20,7 @@ Home Assistant used to call apps "add-ons". You may still see both words. The pi
 You need:
 
 - **Home Assistant with apps**, so Home Assistant OS, on a 64-bit PC (amd64) or 64-bit ARM (aarch64, such as a Raspberry Pi 4 or 5). Home Assistant Container has no apps.
+- **Home Assistant 2026.12.1 or later**, for the tools that let Claude control it. See **Settings** → **About**.
 - **An administrator account** in Home Assistant.
 - **A Claude account** with a paid subscription, or an Anthropic Console account that is billed for use.
 
@@ -88,7 +89,7 @@ You do this once. Your login survives restarts and updates.
 4. Log in to Claude in the page that opens and approve. You get a code. Copy it.
 5. Go back to the terminal and paste the code:
    - **Computer:** `Ctrl+Shift+V`, or right-click and choose **Paste**.
-   - **Phone:** the clipboard button of your keyboard.
+   - **Phone:** the **Paste** button under the terminal. If a box opens, hold your finger down in it, paste, and choose **Insert**.
 
    ![Where the code goes; the address is covered in this picture](images/10-login-code.png)
 
@@ -105,14 +106,14 @@ Start with something that changes nothing:
 Which of my entities are unavailable? Only look, don't change anything.
 ```
 
-The first start also downloads the Home Assistant tools (about 150 to 250 MB) in the background. If Claude says it can't reach Home Assistant, wait a few minutes and restart the app.
+The first start also downloads the Home Assistant tools in the background. If Claude says it can't reach Home Assistant, wait a few minutes and restart the app.
 
 ## Settings
 
 You don't have to change anything. The settings are on the **Configuration** tab, and [the documentation](../claude-terminal/DOCS.md#options) explains each one. Restart the app after a change.
 
 <details>
-<summary>Picture of the Configuration tab with the default settings</summary>
+<summary>Picture of the Configuration tab with the default settings (from version 2.7.0.1; `ha_mcp_version` is empty now)</summary>
 
 ![The Configuration tab](images/08-options.png)
 

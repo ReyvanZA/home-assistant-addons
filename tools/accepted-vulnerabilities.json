@@ -1,4 +1,1 @@
-{
-  "PYSEC-2026-3552": "cryptography: only affects decrypting PKCS#7 messages, which ha-mcp does not do. Revisit when ha-mcp allows version 50.",
-  "GHSA-7xgj-8392-5q4r": "fastmcp: only affects servers with per-user permissions. The add-on runs ha-mcp locally for one user."
-}
+{}

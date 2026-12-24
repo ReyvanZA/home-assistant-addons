@@ -33,12 +33,18 @@ All fixed in 2.7.0.2. The tests that guard them carry the same numbers.
 | B19 | Claude's own updates never installed when there was no saved copy yet | `startup` |
 | B20 | Switching off the summary or the Home Assistant tools left them in place | `startup` |
 | B21 | A login link on a look-alike address was accepted | `scripts` |
+| B22 | A program could hide commands in a copy, for your next paste | `ttyd-extras` |
+| B23 | A program could read what you copied last | `terminal` (needs the tmux of the add-on) |
+| B24 | No login link was announced for `/login` while still logged in | `scripts` |
+| B25 | "Paste" was glued to the login link of `claude auth login` | `scripts` |
+| B26 | The Home Assistant tools were taken away when Home Assistant did not answer during the start | `startup` |
 
-B19 to B21 were found by the independent reviewer on 2026-12-24, together with a mistake in the fix for B3 that glued two package names together.
+B22 to B26 come from comparing with the other forks on 2026-12-24. B19 to B21 were found by the independent reviewer on 2026-12-24, together with a mistake in the fix for B3 that glued two package names together.
 
 Known and open:
 
 - Text pasted while you have scrolled up is lost, because tmux is reading keys as scroll commands at that moment. Press `q` first. Mentioned in the guide.
+- ha-mcp calls the way Claude starts it here ("local stdio") deprecated. It works in 9.5.0; a later release may need another way.
 - Home Assistant calls `build.yaml` deprecated. It still works; moving it needs a test on a real system.
 
 ## Requests
@@ -47,7 +53,8 @@ Not sorted yet; that happens at the start of the first phase.
 
 | # | Request | Where it came from |
 |---|---|---|
-| R1 | Logging in must work from a phone, without fighting the terminal over copy and paste. B17 removes the cause that was found; not yet tried on a phone | Real use, 2026-12-23 |
+| R1 | Logging in must work from a phone, without fighting the terminal over copy and paste. B17 removes the cause that was found; 2.7.0.3 adds a Paste button. Guarded by `browser`; not yet tried on a real phone | Real use, 2026-12-23 |
 | R2 | Control the session from the Claude app | Owner used it, 2026-12-23 |
 | R3 | The terminal showed an unexpected split screen. Found: B17 | Real use, 2026-12-23 |
 | R4 | A better installation guide, with pictures. Made: `docs/installation.md` | Asked 2026-12-24 |
+| R5 | The newest Home Assistant tools (ha-mcp), and the fixes other forks have | Asked 2026-12-24 |

@@ -122,13 +122,17 @@ def ratchet():
 
 def dependencies():
     """Known vulnerabilities in what ha-mcp would install today (it is not locked)."""
-    config = (ROOT / "claude-terminal/config.yaml").read_text()
-    version = re.search(r'^  ha_mcp_version: "([^"]+)"', config, re.M).group(1)
+    setup = (ROOT / "claude-terminal/scripts/setup-ha-mcp.sh").read_text()
+    version = re.search(r'^HA_MCP_TESTED="([^"]+)"', setup, re.M).group(1)
     accepted = json.loads((ROOT / "tools/accepted-vulnerabilities.json").read_text())
     with tempfile.NamedTemporaryFile("w", suffix=".txt") as req:
+        # Resolved for the Python it runs on in the add-on, not the one here
         req.write(f"ha-mcp=={version}\n")
         req.flush()
-        out = run(BIN / "pip-audit", "-r", req.name, "-f", "json", "--progress-spinner", "off")
+        pinned = run(BIN / "uv", "pip", "compile", "-q", "--no-header", "--no-annotate", "--python-version", "3.14",
+                     "--python-platform", "x86_64-unknown-linux-musl", "--only-binary", ":all:", req.name)
+        Path(req.name).write_text(pinned)
+        out = run(BIN / "pip-audit", "--no-deps", "--disable-pip", "-r", req.name, "-f", "json", "--progress-spinner", "off")
     found = {(d["name"], v["id"]) for d in json.loads(out)["dependencies"] for v in d.get("vulns", [])}
     new = sorted(f"{name} {vuln}" for name, vuln in found if vuln not in accepted)
     for name, vuln in sorted(found):

@@ -31,6 +31,18 @@ test('the login link is found inside a frame', async (t) => {
     assert.deepStrictEqual(await loginLink(t, framed), { code: 0, link: LOGIN });
 });
 
+test('text right below the login link does not end up in it (B25)', async (t) => {
+    // What `claude auth login` prints; the short link of Claude Code 2.1.334 and later
+    const short = 'https://claude.ai/oauth/authorize?z-GdrP3_T_RyUKG1G1504-U65hGQe2wmEanMifLy3lXQs';
+    for (const link of [LOGIN, short]) {
+        for (const below of ['Paste code here if prompted >', '────────', '> ', '  Paste code here']) {
+            assert.strictEqual((await loginLink(t, `${link}\n${below}\n`)).link, link, below);
+            assert.strictEqual((await loginLink(t, `${link.slice(0, 40)}\n${link.slice(40)}\n${below}\n`)).link, link, below);
+        }
+        assert.strictEqual((await loginLink(t, `Visit: ${link} (c to copy)\nword\n`)).link, link);
+    }
+});
+
 test('another Claude link is not mistaken for the login link', async (t) => {
     assert.deepStrictEqual(await loginLink(t, 'https://claude.ai/code/session_1\n\n'), { code: 1, link: null });
     assert.strictEqual((await loginLink(t, `${LOGIN}\n\nhttps://claude.ai/code/session_1\n\n`)).link, LOGIN);
@@ -53,25 +65,26 @@ test("the login link is read from Claude's own window, also when another one is 
 
 // Runs the watcher for a number of rounds; onRound can change the world in
 // between. Returns the links it announced to Home Assistant.
-const watch = async (t, rounds, { online = () => true, loggedIn = () => false, text = `${LOGIN}\n\n` } = {}) => {
+const watch = async (t, rounds, { online = () => true, loggedIn = () => false, account = () => 'a', calls = [], text = `${LOGIN}\n\n` } = {}) => {
     const box = new Sandbox(t);
     screen(box, text);
     box.write('/usr/local/bin/claude-login-url', box.read('/opt/scripts/claude-login-url.sh').replaceAll('/config', box.at('/config')), 0o755);
     fs.mkdirSync(box.at('/data/home/.claude'), { recursive: true });
     for (let i = 0; i <= rounds; i++) {
-        box.write(`/round/${i}`, `${online(i) ? 0 : 22} ${loggedIn(i) ? '99999999999999' : '1000'}`);
+        box.write(`/round/${i}`, `${online(i) ? 0 : 22} ${loggedIn(i) ? '99999999999999' : '1000'} ${account(i)}`);
     }
-    const enter = `read -r code expires < "$SANDBOX/round/$n"; echo "$code" > "$SANDBOX/code"
-printf '{"claudeAiOauth":{"expiresAt":%s}}' "$expires" > "$HOME/.claude/.credentials.json"`;
+    const enter = `read -r code expires account < "$SANDBOX/round/$n"; echo "$code" > "$SANDBOX/code"
+printf '{"claudeAiOauth":{"expiresAt":%s,"accessToken":"%s"}}' "$expires" "$account" > "$HOME/.claude/.credentials.json"`;
     box.write('/n', '0');
     box.reply('sleep', `n=$(($(cat "$SANDBOX/n") + 1)); echo "$n" > "$SANDBOX/n"
 [ "$n" -ge ${rounds} ] && kill -9 $PPID
 ${enter}`);
     box.reply('curl', 'exit "$(cat "$SANDBOX/code")"');
     box.write('/code', online(0) ? '0' : '22');
-    box.write('/data/home/.claude/.credentials.json', `{"claudeAiOauth":{"expiresAt":${loggedIn(0) ? '99999999999999' : '1000'}}}`);
+    box.write('/data/home/.claude/.credentials.json', `{"claudeAiOauth":{"expiresAt":${loggedIn(0) ? '99999999999999' : '1000'},"accessToken":"${account(0)}"}}`);
     await box.run('/opt/scripts/login-url-watcher.sh');
-    return box.calls('curl').filter((c) => c.at(-1).endsWith('/persistent_notification/create'))
+    calls.push(...box.calls('curl'));
+    return calls.filter((c) => c.at(-1).endsWith('/persistent_notification/create'))
         .map((c) => JSON.parse(c[c.indexOf('-d') + 1]).message);
 };
 
@@ -87,7 +100,24 @@ test('the announcement is repeated until Home Assistant has taken it (B13)', asy
 
 test('a login link that has been used is not announced again when the login needs renewing (B8)', async (t) => {
     assert.strictEqual((await watch(t, 6, { loggedIn: (i) => i >= 2 && i < 4 })).length, 1);
-    assert.strictEqual((await watch(t, 6, { loggedIn: (i) => i < 3 })).length, 0);
+    assert.strictEqual((await watch(t, 6, { loggedIn: (i) => i < 3 })).length, 1);
+});
+
+test('the login link is also announced when you are still logged in (B24)', async (t) => {
+    // /login to switch accounts, while the old login still works
+    assert.strictEqual((await watch(t, 4, { loggedIn: () => true })).length, 1);
+});
+
+test('the announcement goes when the login changes, not before', async (t) => {
+    const taken = async (options) => {
+        const calls = [];
+        await watch(t, 5, { ...options, calls });
+        // The first one clears what an earlier start left behind
+        return calls.filter((c) => c.at(-1).endsWith('/persistent_notification/dismiss')).length - 1;
+    };
+    assert.strictEqual(await taken({ loggedIn: () => true }), 0, 'gone while you still had to log in');
+    assert.strictEqual(await taken({ loggedIn: () => true, account: (i) => (i < 3 ? 'old' : 'new') }), 1);
+    assert.strictEqual(await taken({ loggedIn: (i) => i >= 3 }), 1);
 });
 
 test('without a login link nothing is announced', async (t) => {

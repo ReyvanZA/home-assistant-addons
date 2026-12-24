@@ -1,8 +1,8 @@
 {
   "shellcheck_findings": 2,
-  "unformatted_shell_files": 9,
+  "unformatted_shell_files": 8,
   "long_shell_functions": 7,
   "duplicate_lines": 0,
   "workflow_findings": 47,
-  "shell_lines_exercised": 623
+  "shell_lines_exercised": 638
 }

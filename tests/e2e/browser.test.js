@@ -151,5 +151,81 @@ test('in a real browser', async (t) => {
         });
     }
 
+    await t.test('with a mouse there is no key bar', async () => {
+        assert.strictEqual(await page.getByRole('toolbar').count(), 0);
+    });
+
+    // A phone, with the terminal in a frame under a title bar, like in Home Assistant
+    const HOST = `<!doctype html><meta name="viewport" content="width=device-width"><style>
+        body{margin:0} header{height:56px} iframe{display:block;border:0;width:100vw;height:calc(100vh - 56px)}</style>
+        <header>Claude Terminal</header><iframe src="/"></iframe>`;
+    // An on-screen keyboard that slides over the page without resizing it
+    const KEYBOARD = () => {
+        if (window.top !== window) return;
+        const view = Object.assign(new EventTarget(), { offsetTop: 0, height: window.innerHeight });
+        Object.defineProperty(window, 'visualViewport', { value: view });
+        window.keyboard = (height) => { view.height = window.innerHeight - height; view.dispatchEvent(new Event('resize')); };
+    };
+    const phone = async (permissions, act) => {
+        const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+        await ctx.grantPermissions(permissions, { origin: 'http://127.0.0.1:7681' });
+        await ctx.addInitScript(KEYBOARD);
+        const p = await ctx.newPage();
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.route('**/host', (route) => route.fulfill({ contentType: 'text/html', body: HOST }));
+        try { tmux('kill-server'); } catch { /* none yet */ }
+        await p.goto('http://127.0.0.1:7681/host');
+        const terminal = p.frames().find((f) => f !== p.mainFrame());
+        await terminal.getByRole('toolbar').waitFor();
+        for (let i = 0; i < 50 && !screenOr('').includes('second line'); i++) await wait(100);
+        await wait(1200);
+        await act(terminal, (name) => terminal.getByRole('button', { name, exact: true }).tap(), p);
+        await ctx.close();
+    };
+
+    await t.test('on a phone, Paste brings the whole code in (R1)', () => phone(['clipboard-read', 'clipboard-write'], async (f, tap) => {
+        await f.evaluate((v) => navigator.clipboard.writeText(v), `${CODE}\n`);
+        await tap('Paste');
+        await wait(800);
+        assert.ok(screen().includes(CODE), screen());
+        assert.strictEqual(panes(), 1);
+    }));
+
+    await t.test('on a phone without access to the clipboard, Paste opens a box (R1)', () => phone([], async (f, tap, p) => {
+        await tap('Paste');
+        await f.getByLabel('Text to paste').fill(`${CODE}\n`);
+        await tap('Insert');
+        await wait(800);
+        assert.ok(screen().includes(CODE), screen());
+        assert.strictEqual(await f.getByRole('dialog').count(), 0);
+        await tap('Paste');
+        await f.getByLabel('Text to paste').fill('never mind');
+        await tap('Cancel');
+        await wait(500);
+        assert.ok(!screen().includes('never mind'));
+        await p.keyboard.type('typed after');
+        await wait(400);
+        assert.ok(screen().includes('typed after'), screen());
+    }));
+
+    await t.test('on a phone, the keys and the last line stay above the on-screen keyboard', () => phone([], async (f, tap, p) => {
+        const look = () => f.evaluate(() => {
+            const bar = document.querySelector('[role=toolbar]').getBoundingClientRect();
+            return {
+                gap: bar.top - document.querySelector('.xterm-screen').getBoundingClientRect().bottom,
+                bottom: bar.bottom + window.frameElement.getBoundingClientRect().top, rows: window.term.rows,
+            };
+        });
+        const open = await look();
+        assert.ok(open.gap >= 0 && open.bottom <= 640, JSON.stringify(open));
+        await p.evaluate(() => window.keyboard(280));
+        await wait(600);
+        const covered = await look();
+        assert.ok(covered.gap >= 0 && covered.bottom <= 360 && covered.rows < open.rows, JSON.stringify(covered));
+        await p.evaluate(() => window.keyboard(0));
+        await wait(600);
+        assert.deepStrictEqual(await look(), open);
+    }));
+
     await t.test('the page has no script errors', () => assert.deepStrictEqual(errors, []));
 });
