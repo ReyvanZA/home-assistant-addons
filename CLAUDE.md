@@ -48,7 +48,7 @@ curl -X GET http://localhost:7681/
 ### Add-on Structure (claude-terminal/)
 - **config.yaml** - Home Assistant add-on configuration (options schema, ingress, volume maps)
 - **Dockerfile** - Alpine-based image; all runtime packages (ttyd, tmux, nodejs, uv, ...) are baked in so startup never depends on the network
-- **build.yaml** - Multi-architecture build configuration (amd64, aarch64); images are prebuilt on GHCR and pulled by the Supervisor. **Images are built only when a merge to main bumps `version` in config.yaml** (release.yml tags `v<version>` and publishes) — any other merge ships nothing to users
+- **build.yaml** - Multi-architecture build configuration (amd64, aarch64); this fork has no `image:` key, so the Supervisor builds the add-on on the Home Assistant machine itself. **Users get an update only when a merge to main bumps `version` in config.yaml** — any other merge ships nothing to them
 - **run.sh** - Startup script: environment/persistence setup, background Claude auto-update, ttyd launch
 - **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, HA context, MCP setup, persist-install, tmux config, nginx config, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
 
@@ -56,9 +56,9 @@ curl -X GET http://localhost:7681/
 1. `init_environment` — point HOME/XDG at `/data` (persistent), prepend `/data/home/.local/bin` to PATH, clean legacy npm cache, migrate old credentials
 2. `setup_commands` — install `welcome`, `persist-install`, `ha-context`, `claude-doctor` into `/usr/local/bin`
 3. `update_claude` — background install/update of the native Claude Code build into `/data` (skipped when `claude_auto_update: false`)
-4. `install_persistent_packages` — user-configured apk/pip packages
-5. `generate_ha_context` — background CLAUDE.md generation via Supervisor API
-6. `setup_ha_mcp` — register ha-mcp with `claude mcp add`
+4. `install_persistent_packages` — user-configured apk/pip packages, in the background
+5. `generate_ha_context` — writes `~/.claude/rules/home-assistant.md` in the background, once Home Assistant answers
+6. `setup_ha_mcp` — register ha-mcp with `claude mcp add --scope user`
 7. `start_ingress_proxy` — nginx on 7681 in front of ttyd, admitting only the Supervisor's ingress proxy (172.30.32.2) and loopback
 8. `start_web_terminal` — `exec ttyd` on `127.0.0.1:7682` running `tmux new-session -A -s claude 'claude [flags]'` (or a plain shell when `auto_launch_claude: false`)
 

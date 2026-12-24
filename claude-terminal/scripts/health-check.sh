@@ -5,6 +5,7 @@
 
 check_system_resources() {
     bashio::log.info "=== System Resources Check ==="
+    local failed=0
 
     # Check available memory
     local mem_total mem_free
@@ -15,6 +16,7 @@ check_system_resources() {
     if [ "$mem_free" -lt 256 ]; then
         bashio::log.error "Low memory warning: Less than 256MB available"
         bashio::log.info "This may cause installation or runtime issues"
+        failed=1
     fi
 
     # Check disk space in /data
@@ -24,7 +26,10 @@ check_system_resources() {
 
     if [ "$disk_free" -lt 100 ]; then
         bashio::log.error "Low disk space warning: Less than 100MB in /data"
+        failed=1
     fi
+
+    return $failed
 }
 
 check_cpu_capabilities() {
@@ -130,6 +135,7 @@ check_claude_cli() {
 
 check_network_connectivity() {
     bashio::log.info "=== Network Connectivity Check ==="
+    local failed=0
 
     # Check DNS resolution first
     if host registry.npmjs.org >/dev/null 2>&1 || nslookup registry.npmjs.org >/dev/null 2>&1; then
@@ -137,6 +143,7 @@ check_network_connectivity() {
     else
         bashio::log.error "DNS resolution failing - check network configuration"
         bashio::log.info "Try setting custom DNS servers (e.g., 8.8.8.8, 1.1.1.1)"
+        failed=1
     fi
 
     # Try to reach npm registry
@@ -160,14 +167,18 @@ check_network_connectivity() {
         bashio::log.info "  1. Check if your network blocks ghcr.io"
         bashio::log.info "  2. Try using a VPN or different network"
         bashio::log.info "  3. Check VM network adapter settings"
+        failed=1
     fi
 
     # Try to reach Anthropic API
     if curl -s --head --connect-timeout 10 --max-time 15 https://api.anthropic.com > /dev/null; then
         bashio::log.info "Can reach Anthropic API ✓"
     else
-        bashio::log.warning "Cannot reach Anthropic API - this may affect Claude functionality"
+        bashio::log.error "Cannot reach Anthropic API - Claude cannot work without it"
+        failed=1
     fi
+
+    return $failed
 }
 
 run_diagnostics() {

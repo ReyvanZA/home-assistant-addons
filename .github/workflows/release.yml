@@ -1,5 +1,9 @@
 name: Release
 
+# This fork's config.yaml has no `image:` key, so Home Assistant builds the
+# add-on itself and nothing uses these images. They only matter if that key
+# comes back; the rest of this text describes that case.
+#
 # Releasing is a deliberate act: merging a release commit to main that bumps
 # `version:` in config.yaml (plus its CHANGELOG entry). Other merges ship
 # nothing: the Supervisor pulls the GHCR image tagged with the version in
@@ -39,6 +43,7 @@ jobs:
     name: Resolve version
     runs-on: ubuntu-latest
     outputs:
+      owner: ${{ steps.resolve.outputs.owner }}
       version: ${{ steps.resolve.outputs.version }}
       release: ${{ steps.resolve.outputs.release }}
     steps:
@@ -70,6 +75,8 @@ jobs:
               ;;
           esac
           echo "Version ${version}, release=${release}"
+          # Image addresses don't allow capitals; account names do
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "release=${release}" >> "$GITHUB_OUTPUT"
 
@@ -110,7 +117,7 @@ jobs:
             --${{ matrix.arch }} \
             --target /data/claude-terminal \
             --image "${{ matrix.arch }}-addon-claude-terminal" \
-            --docker-hub "ghcr.io/${{ github.repository_owner }}" \
+            --docker-hub "ghcr.io/${{ needs.version.outputs.owner }}" \
             --no-cache \
             --addon
 

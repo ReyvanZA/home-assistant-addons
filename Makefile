@@ -2,7 +2,7 @@
 # make check        before a task is called done
 # make check-full   before a merge, and in CI
 # make ratchet      record improvements in quality-baseline.json (refuses worse values)
-.PHONY: tools check-quick check check-full ratchet lint secrets test quality workflows history dependencies boot
+.PHONY: e2e tools check-quick check check-full ratchet lint secrets test quality workflows history dependencies boot
 .DEFAULT_GOAL := check
 SHELL := /bin/bash
 
@@ -24,7 +24,7 @@ check-quick: tools
 check: tools lint secrets test quality
 	@echo "check: PASS"
 
-check-full: check history workflows dependencies boot
+check-full: check history workflows dependencies e2e boot
 	@echo "check-full: PASS (read any NOT RUN lines above)"
 
 ratchet: tools
@@ -46,7 +46,7 @@ secrets:
 
 test:
 	@rm -rf .tools/coverage
-	@node --test $$(find tests -name '*.test.js' | sort)
+	@node --test tests/*.test.js tests/behavior/*.test.js
 
 quality:
 	@$(BIN)/python tools/quality.py check
@@ -64,6 +64,12 @@ workflows:
 # ha-mcp is installed at run time; audit what it would pull in today
 dependencies:
 	@$(BIN)/python tools/quality.py dependencies
+
+# Real browser, nginx, ttyd and tmux; only Claude is a stand-in
+e2e:
+	@if command -v nginx ttyd tmux >/dev/null && NODE_PATH=$$(npm root -g) node -e "require('playwright')" 2>/dev/null; then \
+		NODE_PATH=$$(npm root -g) node --test tests/e2e/*.test.js; \
+	else echo "e2e: NOT RUN (needs nginx, ttyd, tmux and Playwright)"; fi
 
 # Real boot of the real image. Needs Docker and access to ghcr.io.
 boot:

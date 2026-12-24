@@ -25,7 +25,7 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 - **HA Smart Context**: Claude automatically knows your HA version, entities, and add-ons
 - **Broad file access**: `/config`, `/addon_configs`, and `/share` are mounted
 - **Persistent packages**: `persist-install` keeps your extra apk/pip tools across restarts
-- **Multi-architecture**: amd64 and aarch64 (prebuilt images pulled from GHCR)
+- **Multi-architecture**: amd64 and aarch64 (built on your own Home Assistant)
 
 ## Installation
 

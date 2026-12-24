@@ -5,6 +5,28 @@
 
 set -e
 
+# Says "ours", "yours" or nothing for the home-assistant entry in a scope.
+# Only this add-on's own entries go through the Supervisor; one that you made
+# yourself has the address of your Home Assistant and must be left alone.
+ha_mcp_entry() {
+    jq -r --arg scope "$1" --arg dir "$PWD" '
+        (if $scope == "user" then . else .projects[$dir] end) | .mcpServers["home-assistant"] // empty
+        | if .env.HOMEASSISTANT_URL == "http://supervisor/core" then "ours" else "yours" end
+    ' "$HOME/.claude.json" 2>/dev/null || true
+}
+
+# "local" is where versions up to 2.7.0.1 put it: tied to /config, so the
+# tools were missing as soon as working_directory pointed elsewhere. It would
+# also win over the "user" entry, which works in every folder.
+remove_ha_mcp() {
+    local scope
+    for scope in local user; do
+        if [ "$(ha_mcp_entry "$scope")" = "ours" ]; then
+            timeout 30 claude mcp remove --scope "$scope" home-assistant >/dev/null 2>&1 || true
+        fi
+    done
+}
+
 # Check if ha-mcp setup should be enabled
 configure_ha_mcp_server() {
     local enable_ha_mcp
@@ -12,6 +34,7 @@ configure_ha_mcp_server() {
 
     if [ "$enable_ha_mcp" != "true" ]; then
         bashio::log.info "ha-mcp integration is disabled in configuration"
+        remove_ha_mcp
         return 0
     fi
 
@@ -33,11 +56,15 @@ configure_ha_mcp_server() {
     version=$(bashio::config 'ha_mcp_version' '7.11.0')
 
     # Remove existing ha-mcp configuration if present (to ensure clean state).
-    # Both claude calls below run on the boot path, so they must never block
+    # The claude calls below run on the boot path, so they must never block
     # startup: a claude binary that wedges (e.g. spinning at 100% CPU on a VM
     # whose virtual CPU masks AVX, #126) would otherwise hang the add-on at
     # "Setting up ha-mcp" forever. These are local config edits — 30s is ample.
-    timeout 30 claude mcp remove home-assistant 2>/dev/null || true
+    remove_ha_mcp
+    if [ "$(ha_mcp_entry user)" = "yours" ]; then
+        bashio::log.info "Claude already has a home-assistant entry of your own; leaving it as it is"
+        return 0
+    fi
 
     # ha-mcp >= 4.x requires CPython 3.13 exactly, which no Alpine release
     # ships — uv provisions a managed musl 3.13 build (persisted under /data
@@ -54,7 +81,7 @@ configure_ha_mcp_server() {
     # environment ttyd, tmux, and claude inherit; tmux.conf also lists it in
     # update-environment so re-attached sessions keep it.
     # shellcheck disable=SC2016  # literal ${SUPERVISOR_TOKEN} is the point
-    if timeout 30 claude mcp add home-assistant \
+    if timeout 30 claude mcp add --scope user home-assistant \
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
         -- uvx --python 3.13 --index-strategy unsafe-best-match "ha-mcp@${version}"; then
@@ -68,7 +95,7 @@ configure_ha_mcp_server() {
         bashio::log.info "Pre-warming ha-mcp environment in background"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- uvx --python 3.13 --index-strategy unsafe-best-match ha-mcp@${version}"
+        bashio::log.warning "You can manually run: claude mcp add --scope user home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- uvx --python 3.13 --index-strategy unsafe-best-match ha-mcp@${version}"
     fi
 }
 

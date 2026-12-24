@@ -1,6 +1,5 @@
-// What the add-on does today when it starts. These tests record behavior, they
-// don't judge it: tests marked KNOWN FAULT describe something on the bug list
-// in docs/requests.md and change when that bug is fixed.
+// What the add-on does when it starts. A test that names a bug number (B3)
+// guards a fix; the numbers are in docs/requests.md.
 'use strict';
 
 const test = require('node:test');
@@ -117,9 +116,46 @@ test('the Home Assistant tools are set up in the chosen version', async (t) => {
     assert.strictEqual(mcpAdd(await start(t, { options: { ha_mcp_version: '8.0.0' } })).at(-1), 'ha-mcp@8.0.0');
 });
 
-test('the Home Assistant tools can be switched off', async (t) => {
-    const box = await start(t, { options: { enable_ha_mcp: false } });
+const OURS = 'http://supervisor/core';
+const YOURS = 'http://homeassistant.local:8123';
+// Starts with entries in Claude's settings; returns which scopes were removed
+const withEntries = async (t, options, { user, local }) => {
+    const servers = (url) => (url ? { mcpServers: { 'home-assistant': { env: { HOMEASSISTANT_URL: url } } } } : {});
+    const box = await start(t, { options }, (b) => {
+        b.write('/data/home/.claude.json', JSON.stringify({ ...servers(user), projects: { [b.at('/config')]: servers(local), '/x': {} } }));
+        // Like the real one: a removed entry is gone from the file
+        b.reply('claude', `[ "$1 $2" = "mcp remove" ] || exit 0
+[ "$4" = user ] && what='del(.mcpServers)' || what='del(.projects[].mcpServers)'
+new=$(jq "$what" "$HOME/.claude.json") && printf '%s' "$new" > "$HOME/.claude.json"`);
+    });
+    return { box, removed: box.calls('claude').filter((c) => c[1] === 'remove').map((c) => c[3]) };
+};
+
+test('the Home Assistant tools work in every folder, not only /config (B9)', async (t) => {
+    // The entry of older versions would win over the new one, so it has to go
+    const { box, removed } = await withEntries(t, {}, { local: OURS });
+    assert.deepStrictEqual(removed, ['local']);
+    assert.deepStrictEqual(mcpAdd(box).slice(0, 5), ['mcp', 'add', '--scope', 'user', 'home-assistant']);
+    // At the next start the new entry is replaced, so that the settings count
+    const next = await withEntries(t, {}, { user: OURS });
+    assert.deepStrictEqual(next.removed, ['user']);
+    assert.ok(mcpAdd(next.box));
+});
+
+test('switching the Home Assistant tools off takes them away (B20)', async (t) => {
+    const { box, removed } = await withEntries(t, { enable_ha_mcp: false }, { user: OURS, local: OURS });
+    assert.deepStrictEqual(removed, ['local', 'user']);
     assert.strictEqual(mcpAdd(box), undefined);
+    assert.strictEqual(mcpAdd(await start(t, { options: { enable_ha_mcp: false } })), undefined);
+});
+
+test('a Home Assistant entry that you made yourself is never touched', async (t) => {
+    const off = await withEntries(t, { enable_ha_mcp: false }, { user: YOURS, local: OURS });
+    assert.deepStrictEqual(off.removed, ['local']);
+    const on = await withEntries(t, {}, { user: YOURS });
+    assert.deepStrictEqual(on.removed, []);
+    assert.strictEqual(mcpAdd(on.box), undefined);
+    assert.match(on.box.log(), /entry of your own; leaving it as it is/);
 });
 
 test('the terminal still starts when setting up the Home Assistant tools fails', async (t) => {
@@ -133,8 +169,18 @@ test('the terminal still starts when setting up the Home Assistant tools fails',
 const NATIVE = '/data/home/.local/bin/claude';
 
 test('without a saved Claude, the newest one is fetched in the background', async (t) => {
-    const box = await start(t);
-    assert.ok(box.calls('curl').some((c) => c.includes('https://claude.ai/install.sh')));
+    const fetched = (box) => box.calls('curl').some((c) => c.includes('https://claude.ai/install.sh'));
+    const box = await start(t, {}, (b) => { b.until = () => fetched(b); });
+    assert.ok(fetched(box));
+});
+
+test('the newest Claude is installed after the download (B19)', async (t) => {
+    const box = await start(t, {}, (b) => {
+        b.reply('curl', `for file; do :; done
+case "$*" in *install.sh*) printf 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\\necho 9.9.9\\n" > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"' > "$file" ;; esac`);
+        b.until = () => /installed: 9\.9\.9/.test(b.log());
+    });
+    assert.match(box.log(), /INFO Persistent Claude Code installed: 9\.9\.9/);
 });
 
 test('with updates off, nothing is fetched', async (t) => {
@@ -179,21 +225,95 @@ test('nothing in the Home Assistant config folder is changed by starting', async
     assert.strictEqual(box.read('/config/configuration.yaml'), 'homeassistant:\n');
 });
 
-// --- Known faults ---
+// --- Extra packages ---
 
-test('KNOWN FAULT: extra packages are downloaded before the terminal starts, so a slow network delays it', async (t) => {
-    const box = await start(t, { options: { persistent_apk_packages: ['htop'], persistent_pip_packages: ['requests'] } });
-    const order = box.calls().map((c) => c[0]);
-    assert.deepStrictEqual(box.calls('apk'), [['add', '--no-cache', 'htop']]);
-    assert.ok(order.indexOf('apk') < order.indexOf('ttyd'));
-    assert.ok(order.indexOf('pip3') < order.indexOf('ttyd'));
+const called = (box, name, times = 1) => { box.until = () => box.calls(name).length >= times; };
+const packages = { persistent_apk_packages: ['htop', 'jq', 'htop'], persistent_pip_packages: ['requests >= 2'] };
+
+test('a slow network does not delay the terminal (B3)', async (t) => {
+    const box = await start(t, { options: packages }, (b) => {
+        b.reply('apk', '/bin/sleep 5');
+        b.reply('pip3', '/bin/sleep 5');
+        called(b, 'apk');
+    });
+    assert.strictEqual(box.calls('ttyd').length, 1);
+    assert.deepStrictEqual(box.calls('apk'), [['add', '--no-cache', 'htop', 'jq']]);
 });
 
-test('KNOWN FAULT: old login files in the config folder overwrite newer ones at every start', async (t) => {
-    const box = await start(t, {}, (b) => {
+test('packages from the settings and from persist-install are both installed, once', async (t) => {
+    const box = await start(t, { options: packages }, (b) => {
+        b.write('/data/persistent-packages.json', '{"apk_packages": ["tree", "jq"], "pip_packages": ["pandas"]}');
+        called(b, 'pip3');
+    });
+    assert.deepStrictEqual(box.calls('apk'), [['add', '--no-cache', 'htop', 'jq', 'tree']]);
+    assert.deepStrictEqual(box.calls('pip3').map((c) => c.slice(-2)), [['requests>=2', 'pandas']]);
+});
+
+test('several packages in one entry are all installed', async (t) => {
+    const box = await start(t, { options: { persistent_pip_packages: ['requests pandas', 'numpy >=1, < 3', 'uvicorn[standard]'] } },
+        (b) => called(b, 'pip3'));
+    assert.deepStrictEqual(box.calls('pip3')[0].slice(-4), ['requests', 'pandas', 'numpy>=1,<3', 'uvicorn[standard]']);
+    const apk = await start(t, { options: { persistent_apk_packages: ['htop !vim jq=1.7-r0'] } }, (b) => called(b, 'apk'));
+    assert.deepStrictEqual(apk.calls('apk')[0].slice(2), ['htop', '!vim', 'jq=1.7-r0']);
+});
+
+test('a package with a web address or a condition is never installed in pieces', async (t) => {
+    const whole = ['tool @ https://example.org/tool.whl', "six >= 1; python_version < '3.99'"];
+    const box = await start(t, { options: { persistent_pip_packages: whole } }, (b) => {
+        b.write('/data/persistent-packages.json', '{"pip_packages": ["own @ https://example.org/own.whl"]}');
+        b.reply('pip3', 'exit 1'); // also not when they are tried one by one
+        called(b, 'pip3', 4);
+    });
+    const all = [...whole, 'own @ https://example.org/own.whl'];
+    assert.deepStrictEqual(box.calls('pip3').map((c) => c.slice(3)), [all, ...all.map((name) => [name])]);
+});
+
+test('one wrong package name does not stop the others (B11)', async (t) => {
+    const box = await start(t, { options: { persistent_apk_packages: ['nope', 'htop'] } },
+        (b) => { b.reply('apk', 'case "$*" in *nope*) exit 1;; esac'); called(b, 'apk', 3); });
+    assert.deepStrictEqual(box.calls('apk').map((c) => c.slice(2)), [['nope', 'htop'], ['nope'], ['htop']]);
+    assert.match(box.log(), /WARNING Could not install apk package: nope/);
+    assert.doesNotMatch(box.log(), /Could not install apk package: htop/);
+});
+
+for (const [what, prepare] of [
+    ['a quote in a package name', (b) => b.write('/options.json', JSON.stringify({ persistent_pip_packages: ["it's"] }))],
+    ['a damaged package list', (b) => b.write('/data/persistent-packages.json', '{oops')],
+    ['a package list of an unexpected shape', (b) => b.write('/data/persistent-packages.json', '{"apk_packages": null}')],
+]) {
+    test(`${what} does not stop the terminal from starting (B10)`, async (t) => {
+        assert.strictEqual((await start(t, {}, prepare)).calls('ttyd').length, 1);
+    });
+}
+
+// --- Login files of older versions ---
+
+test('old login files are taken over once, and never replace newer ones (B4)', async (t) => {
+    const fresh = await start(t, {}, (b) => b.write('/config/claude-config/.credentials.json', 'old'));
+    assert.strictEqual(fresh.read('/data/.config/claude/.credentials.json'), 'old');
+    const later = await start(t, {}, (b) => {
         b.write('/config/claude-config/login.json', 'old');
         b.write('/data/.config/claude/login.json', 'new');
     });
-    assert.strictEqual(box.read('/data/.config/claude/login.json'), 'old');
-    assert.ok(box.exists('/config/claude-config/login.json'));
+    assert.strictEqual(later.read('/data/.config/claude/login.json'), 'new');
+    assert.ok(later.exists('/config/claude-config/login.json'));
+});
+
+// --- The summary for Claude ---
+
+test('switching the summary off also takes away the last one (B20)', async (t) => {
+    const box = await start(t, { options: { ha_smart_context: false } }, (b) => {
+        b.write('/data/home/.claude/rules/home-assistant.md', 'last time');
+        b.write('/data/home/.claude/rules/mine.md', 'mine');
+    });
+    assert.deepStrictEqual(fs.readdirSync(box.at('/data/home/.claude/rules')), ['mine.md']);
+});
+
+test('when the summary for Claude cannot be made, the log says so (B2)', async (t) => {
+    const box = await start(t, {}, (b) => {
+        b.reply('sleep', '[ "$1" = 21600 ] && exit 1; exit 0'); // ten minutes pass at once
+        b.until = () => /Could not generate/.test(b.log());
+    });
+    assert.match(box.log(), /WARNING Could not generate the Home Assistant context/);
+    assert.ok(!box.exists('/data/home/.claude/rules/home-assistant.md'));
 });

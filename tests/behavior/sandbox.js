@@ -7,7 +7,7 @@
 // the same paths as the scripts do.
 'use strict';
 
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -28,12 +28,15 @@ bashio::log.error() { log ERROR "$@"; }
 bashio::config() {
     local value
     value=$(jq -r --arg k "$1" '.[$k] | if type == "array" then .[] elif . == null then "" else . end' "$SANDBOX/options.json")
-    if [ -z "$value" ]; then printf '%s\\n' "\${2:-null}"; else printf '%s\\n' "$value"; fi
+    # No line end, just like the real one
+    if [ -z "$value" ]; then printf '%s' "\${2:-null}"; else printf '%s' "$value"; fi
 }
 bashio::config.has_value() { [ "$(bashio::config "$1")" != null ]; }
 bashio::addon.version() { echo 9.9.9; }
 bashio::addon.port() { [ -f "$SANDBOX/port" ] && cat "$SANDBOX/port"; }
 bashio::exit.nok() { log ERROR "$@"; exit 1; }
+# Real bashio also makes a script stop at unset variables and failing commands
+case "$0" in */run.sh | */persist-install* | */health-check.sh | */claude-doctor) set -Eeuo pipefail ;; esac
 PS4='+\${BASH_SOURCE[0]}:\${LINENO} '
 exec {BASH_XTRACEFD}>>"$SANDBOX/trace"
 set -x
@@ -42,11 +45,18 @@ set -x
 // One recorder for every program. Fields end with \\x1f, calls with \\x1e.
 const RECORDER = `#!/bin/sh
 name=$(basename "$0")
-{ printf '%s\\037' "$name" "$@"; printf '\\036'; } >> "$SANDBOX/calls"
+# Built first, written at once: calls from background jobs must not mix
+call=$(printf '%s\\037' "$name" "$@"; printf '\\036')
+printf '%s' "$call" >> "$SANDBOX/calls"
 env > "$SANDBOX/env.$name"
 [ -x "$SANDBOX/replies/$name" ] && exec "$SANDBOX/replies/$name" "$@"
 exit 0
 `;
+// The add-on's Alpine has busybox versions of these, which can do less
+const BUSYBOX = ['awk', 'basename', 'cat', 'chmod', 'cp', 'cut', 'date', 'df', 'dirname', 'find', 'grep', 'head',
+    'ls', 'mkdir', 'mktemp', 'mv', 'readlink', 'rm', 'rmdir', 'sed', 'sort', 'tail', 'timeout', 'touch', 'tr', 'wc', 'xargs'];
+const busybox = spawnSync('sh', ['-c', 'command -v busybox']).stdout.toString().trim();
+
 const RECORDED = ['nginx', 'ttyd', 'tmux', 'claude', 'uv', 'uvx', 'apk', 'pip3', 'curl', 'sleep'];
 
 function defaultOptions() {
@@ -71,6 +81,7 @@ class Sandbox {
         this.write('/log', '');
         this.write('/calls', '');
         if (port !== null) this.write('/port', String(port));
+        if (busybox) for (const name of BUSYBOX) fs.symlinkSync(busybox, this.at(`/bin/${name}`));
         for (const name of RECORDED) this.write(`/bin/${name}`, RECORDER, 0o755);
         this.reply('sleep', '[ "$1" = 21600 ] && exit 1\nexec /bin/sleep "$1"');
         this.reply('curl', 'exit 22'); // no network
@@ -126,7 +137,10 @@ class Sandbox {
             const timer = setTimeout(() => { reject(new Error(`${file} did not finish: ${this.log()}`)); this.stop(child); }, 20000);
             child.on('exit', (status) => { clearTimeout(timer); resolve(status); });
         });
-        await new Promise((resolve) => setTimeout(resolve, 150)); // let background jobs get going
+        // Let background jobs get going, or finish when the test says what to wait for
+        const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+        await pause(300);
+        for (let i = 0; this.until && !this.until() && i < 200; i++) await pause(50);
         this.stop(child);
         fs.closeSync(out);
         this.recordLines();

@@ -15,42 +15,10 @@
 # Runs as a background loop for the life of the container (started once from
 # run.sh); cheap when idle since it only polls a local tmux pane.
 #
-# The URL is located anywhere on the line rather than anchored at column 0,
-# and every fragment is reduced to its run of URL characters, so an indented
-# or bordered login prompt neither defeats the match nor splices stray
-# characters into the middle of the reassembled URL.
+# Finding the link is claude-login-url.sh's job.
 
 NOTIFICATION_ID="claude_login_url"
 POLL_INTERVAL=3
-
-extract_url() {
-    tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
-        # Only an OAuth authorize link is a login URL. Remote Control session
-        # links and doc links are claude.ai URLs too, and with
-        # claude_code_oauth_token set there is no credentials file, so
-        # without this they were posted as "Claude Code login". The check runs
-        # on the reassembled URL, so it holds however the path was wrapped,
-        # and a later non-login link never displaces the login one.
-        function finish() {
-            if (url ~ /\/oauth\/authorize/) found = url
-            url = ""; collecting = 0
-        }
-        $0 ~ /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)/ {
-            finish()
-            match($0, /https:\/\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/)
-            url = substr($0, RSTART, RLENGTH)
-            collecting = 1
-            next
-        }
-        collecting {
-            if (NF == 0) { finish() }
-            else if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/)) {
-                url = url substr($0, RSTART, RLENGTH)
-            }
-        }
-        END { finish(); print found }
-    '
-}
 
 is_logged_in() {
     local cred="$HOME/.claude/.credentials.json"
@@ -60,9 +28,11 @@ is_logged_in() {
     [ -n "$expires_at" ] && [ "$expires_at" -gt "$(($(date +%s) * 1000))" ] 2>/dev/null
 }
 
+# Fails when Home Assistant did not accept it, e.g. because it is still
+# starting (-f: an error page counts as a failure)
 notify() {
     local url="$1"
-    curl -s -X POST \
+    curl -sf -m 10 -X POST \
         -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg msg "[Click here to authorize Claude Code]($url)
@@ -74,7 +44,7 @@ $url" --arg id "$NOTIFICATION_ID" \
 }
 
 dismiss() {
-    curl -s -X POST \
+    curl -s -m 10 -X POST \
         -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg id "$NOTIFICATION_ID" '{notification_id: $id}')" \
@@ -94,16 +64,18 @@ notified=0
 
 while true; do
     if tmux has-session -t claude 2>/dev/null; then
+        url=$(claude-login-url --print)
         if is_logged_in; then
             if [ "$notified" = "1" ]; then
                 dismiss
                 notified=0
-                last_url=""
             fi
-        else
-            url=$(extract_url)
-            if [ -n "$url" ] && [ "$url" != "$last_url" ]; then
-                notify "$url"
+            # A link that is still on screen has done its work. Remember it, or
+            # it would be announced again once the login token needs renewing.
+            [ -n "$url" ] && last_url="$url"
+        elif [ -n "$url" ] && [ "$url" != "$last_url" ]; then
+            # Not remembered unless it arrived, so a failure is tried again
+            if notify "$url"; then
                 last_url="$url"
                 notified=1
             fi

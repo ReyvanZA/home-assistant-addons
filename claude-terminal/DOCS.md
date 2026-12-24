@@ -27,11 +27,11 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `dangerously_skip_permissions` | `false` | Launch Claude with `--dangerously-skip-permissions` (no confirmation prompts). **Read the security note below.** |
 | `enable_remote_control` | `false` | Launch Claude with `--remote-control`, so the same session also appears as "Home Assistant" in the Claude mobile app and at [claude.ai/code](https://claude.ai/code), where you can drive it from another device. The terminal keeps working as usual. Requires a normal claude.ai login (Pro/Max/Team/Enterprise) — not `claude_code_oauth_token` or an API key. Claude asks a one-time "Enable Remote Control?" question per directory. No effect in shell mode. |
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
-| `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
+| `ha_smart_context` | `true` | Tell Claude about your setup: version, add-ons, number of entities, and how to work safely. Saved as `~/.claude/rules/home-assistant.md`, which Claude reads at the start of each session; your own `~/.claude/CLAUDE.md` is left alone. |
 | `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. |
 | `ha_mcp_version` | `"7.11.0"` | ha-mcp release to run. |
-| `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
-| `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
+| `persistent_apk_packages` | `[]` | APK packages reinstalled in the background on every startup, so they appear a little later than the terminal. If a tool of your own in Claude (an MCP server or hook) needs one, reconnect it once after a start. |
+| `persistent_pip_packages` | `[]` | Python packages, likewise. |
 
 ## Usage
 
@@ -52,10 +52,11 @@ ha-context      # refresh the Home Assistant context file
 ### Terminal tips
 
 - **Scrolling**: use the mouse wheel — tmux copy-mode opens automatically. Press `q` to jump back to the bottom.
-- **Copying**: drag to select. When you let go, the selection is copied to your clipboard and a small "Copied to clipboard" message appears in the corner. This works for Claude Code's own copy actions too (such as "press c to copy").
+- **Copying**: drag to select, double-click for a word, triple-click for a line. The selection is copied to your clipboard when you let go, and a small "Copied to clipboard" message appears in the corner. A click, a double-click on empty space, or a drag over just one or two characters copies nothing, so that clicking never costs you what you copied before. This works for Claude Code's own copy actions too (such as "press c to copy").
 - **If the browser blocks it** (the message says so instead; most likely over plain-HTTP Home Assistant, where browsers restrict clipboard access): hold **Shift** while you drag (**Option** on macOS). That bypasses tmux and uses the browser terminal's own selection, which is copied as soon as you release (a ✂ flashes). Wrapped lines are copied with line breaks, so rejoin long ones (like URLs) by hand.
 - **Your own tmux settings**: put them in `~/.tmux.local.conf` (`/data/home/.tmux.local.conf`). `~/.tmux.conf` is rewritten from the add-on on every start, and it sources `~/.tmux.local.conf` last, so your settings win and survive restarts.
-- **Pasting**: use `Ctrl+Shift+V` (or right-click, depending on browser).
+- **Pasting**: use `Ctrl+Shift+V`, or right-click and choose Paste. On a phone, the clipboard button of your keyboard works too. If you have scrolled up, press `q` first: text pasted while scrolling is lost.
+- **Ctrl+Z** does nothing while Claude was started by the add-on, because there is no shell to come back from. In shell mode it works as usual.
 - **New line without sending**: `Shift+Enter` inserts a line break in Claude's prompt (the terminal sends `\` + Enter for it, which Claude Code treats as a newline). `/terminal-setup` isn't needed and can't configure this browser terminal.
 
 ### File access
@@ -79,7 +80,7 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 
 **`dangerously_skip_permissions` removes the last human checkpoint.** With it enabled, a misunderstanding — or a prompt injection in any file or web page Claude reads — can modify your HA configuration or actuate devices without asking you first. Leave it off unless you understand and accept that trade-off. A warning banner is printed in the add-on log whenever it is active.
 
-**Any Home Assistant user can reach the terminal, not just administrators.** `panel_admin: true` hides the sidebar entry from non-admins, but it does not restrict the ingress URL behind it — that is how ingress works in Home Assistant generally, not something this add-on can switch off. Core's ingress view is declared `requires_auth = False` and is gated only by an ingress session cookie, and Core deliberately allows any signed-in user to mint that cookie and to read an add-on's `ingress_url` (see [core#60120](https://github.com/home-assistant/core/pull/60120)). For most add-ons that is harmless; here it means a non-admin account is one URL away from a root shell in this container — which can write anywhere in `/config`, `/addon_configs` and `/share`, and drive the Supervisor API. Treat every account on your instance as trusted while this add-on is installed, and stop or uninstall it if you hand out limited accounts.
+**Administrators only, from Supervisor 2026.11.0 on.** `panel_admin: true` hides the sidebar entry from other users, and since that version the Supervisor also refuses to open the page for them (Settings → About shows yours). With an older Supervisor, treat every account as trusted: any signed-in user who knows the address gets a root shell in this container.
 
 **The terminal answers only to Home Assistant's ingress proxy.** All add-ons share one internal Docker network, so the terminal process itself (ttyd, which has no login of its own) listens on loopback only, and a small nginx in front of it accepts connections from the Supervisor's ingress address (`172.30.32.2`) and refuses everything else. Other add-ons on your system can't open a shell here.
 
@@ -87,9 +88,10 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 
 ## Troubleshooting
 
-- **Logging in**: use the link in the **"Claude Code login"** Home Assistant notification rather than copying the URL out of the terminal. The URL is long enough that the terminal wraps it, and both link detection and copying across the wrap can corrupt it — a damaged `state` or `code_challenge` gets you "Invalid request format" or `OAuth error: Request failed with status code 400`. The notification dismisses itself once you're logged in. If it never appears, open a second tmux window (`Ctrl+B` then `C`), run `claude-login-url`, and copy the URL from `/config/claude-login-url.txt` via the File Editor add-on or Samba (switch back with `Ctrl+B` then `L`; delete the file afterwards).
+- **Logging in**: use the link in the **"Claude Code login"** Home Assistant notification rather than copying the URL out of the terminal. The URL is long enough that the terminal wraps it, and both link detection and copying across the wrap can corrupt it — a damaged `state` or `code_challenge` gets you "Invalid request format" or `OAuth error: Request failed with status code 400`. The notification dismisses itself once you're logged in. If it never appears, open a second tmux window (`Ctrl+B`, then `c`), run `claude-login-url`, and copy the URL from `/config/claude-login-url.txt` via the File Editor add-on or Samba (switch back with `Ctrl+B`, then `l`; delete the file afterwards).
 - **Login still fails with a 400**: the code you paste back is single-use and short-lived, and only works in the same `claude` process that printed the URL — so paste it promptly, and start over with a fresh `/login` if the add-on restarted in between. When you paste, Claude masks the code and shows its last few characters; that's normal, and no particular length is expected. If the browser flow keeps failing, skip it: run `claude setup-token` on any machine with a browser, put the token in the `claude_code_oauth_token` option, and restart the add-on (no Remote Control with token auth).
 - **Claude exits immediately or behaves oddly**: restart the add-on so the background auto-updater can fetch the latest Claude Code; check the add-on log for update messages.
+- **Claude works without asking first**: newer Claude Code versions can start in auto mode, which approves what it considers low-risk by itself. To be asked every time, set `claude_extra_args` to `--permission-mode manual`.
 - **Diagnostics**: run `claude-doctor` in the terminal for connectivity, memory, and environment checks.
 - **Authentication problems**: run `/logout` inside Claude, then `/login` again.
 - **Old backups too large?** Versions before 2.3.0 accumulated an npm cache in the add-on's data directory (up to several GB). 2.3.0 removes it automatically on first boot — take a fresh backup after upgrading. Caches and the self-updating Claude Code binary are also left out of backups; after a restore the add-on runs its bundled Claude Code and reinstalls the current one in the background.

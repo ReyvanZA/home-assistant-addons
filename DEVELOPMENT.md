@@ -272,10 +272,10 @@ registers as an update. Uninstall it from the store when you are done.
 ## Releasing
 
 Merging to `main` ships **nothing** to users unless it bumps the version.
-Home Assistant installs pull the GHCR image tagged with the `version:` in
-`config.yaml`, and `release.yml` only builds one when that version has no
-`v<version>` tag yet. So PRs can land on `main` freely; a release is a
-separate, deliberate step: merge a release commit.
+This fork has no `image:` key in `config.yaml`, so Home Assistant builds the
+add-on itself from `main` and offers an update as soon as the `version:`
+there changes. So PRs can land on `main` freely; a release is a separate,
+deliberate step: merge a release commit.
 
 ```bash
 # Release commit (usually its own PR): version bump + CHANGELOG entry, nothing else
@@ -285,7 +285,9 @@ git commit -am "chore(claude-terminal): release x.y.z"
 # push / open the PR, merge it to main — that is the release
 ```
 
-On that push to `main`, `release.yml` sees that `vx.y.z` does not exist,
+If GitHub Actions is switched on for the repository, `release.yml` also
+publishes ready-made images, which nothing uses as long as there is no
+`image:` key. On that push to `main` it sees that `vx.y.z` does not exist,
 builds and pushes both architecture images, and only then tags the commit
 `vx.y.z` and creates the GitHub release with the matching `CHANGELOG.md`
 section as its body. A `config.yaml` change that leaves the version alone

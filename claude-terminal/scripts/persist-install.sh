@@ -21,11 +21,28 @@ NC='\033[0m' # No Color
 # Config file for tracking installed packages (persisted in /data)
 PERSIST_CONFIG="/data/persistent-packages.json"
 
-# Initialize config file if it doesn't exist
+# Create the package list if there is none. One that can't be read is set aside
+# (only when jq itself works: a jq that fails says nothing about the list).
 init_config() {
+    if [ -f "$PERSIST_CONFIG" ] && jq -n . >/dev/null 2>&1 \
+        && ! jq -e '[.apk_packages, .pip_packages] | all(. == null or type == "array")' "$PERSIST_CONFIG" >/dev/null 2>&1; then
+        local aside
+        aside=$(mktemp "${PERSIST_CONFIG}.damaged.XXXXXX")
+        mv "$PERSIST_CONFIG" "$aside"
+        echo -e "${YELLOW}!${NC} The package list was damaged; kept as $aside, starting a new one"
+    fi
     if [ ! -f "$PERSIST_CONFIG" ]; then
         echo '{"apk_packages": [], "pip_packages": []}' > "$PERSIST_CONFIG"
     fi
+}
+
+# Change the list with a jq command, in one step: a second persist-install at
+# the same moment must never find it half written
+update_config() {
+    local new
+    new=$(mktemp "${PERSIST_CONFIG}.XXXXXX")
+    jq "$@" "$PERSIST_CONFIG" > "$new"
+    mv "$new" "$PERSIST_CONFIG"
 }
 
 # Show help message
@@ -102,9 +119,9 @@ install_apk() {
         # Add to persistence config
         for pkg in "${packages[@]}"; do
             # Check if already in list
-            if ! jq -e ".apk_packages | index(\"$pkg\")" "$PERSIST_CONFIG" > /dev/null 2>&1; then
-                jq ".apk_packages += [\"$pkg\"]" "$PERSIST_CONFIG" > "${PERSIST_CONFIG}.tmp"
-                mv "${PERSIST_CONFIG}.tmp" "$PERSIST_CONFIG"
+            if ! jq -e --arg p "$pkg" '.apk_packages | index($p)' "$PERSIST_CONFIG" > /dev/null 2>&1; then
+                # shellcheck disable=SC2016  # $p is a jq variable, not one of ours
+                update_config --arg p "$pkg" '.apk_packages += [$p]'
                 echo -e "${GREEN}+${NC} Added '$pkg' to persistent packages"
             else
                 echo -e "${YELLOW}!${NC} '$pkg' already in persistent packages"
@@ -136,12 +153,10 @@ install_pip() {
 
         # Add to persistence config
         for pkg in "${packages[@]}"; do
-            # Check if already in list (normalize package name)
-            local pkg_lower
-            pkg_lower=$(echo "$pkg" | tr '[:upper:]' '[:lower:]')
-            if ! jq -e ".pip_packages | map(ascii_downcase) | index(\"$pkg_lower\")" "$PERSIST_CONFIG" > /dev/null 2>&1; then
-                jq ".pip_packages += [\"$pkg\"]" "$PERSIST_CONFIG" > "${PERSIST_CONFIG}.tmp"
-                mv "${PERSIST_CONFIG}.tmp" "$PERSIST_CONFIG"
+            # Check if already in list (pip ignores upper and lower case)
+            if ! jq -e --arg p "$pkg" '.pip_packages | map(ascii_downcase) | index($p | ascii_downcase)' "$PERSIST_CONFIG" > /dev/null 2>&1; then
+                # shellcheck disable=SC2016  # $p is a jq variable, not one of ours
+                update_config --arg p "$pkg" '.pip_packages += [$p]'
                 echo -e "${GREEN}+${NC} Added '$pkg' to persistent packages"
             else
                 echo -e "${YELLOW}!${NC} '$pkg' already in persistent packages"
@@ -157,8 +172,8 @@ install_pip() {
 remove_package() {
     init_config
 
-    local pkg_type="$1"
-    local pkg_name="$2"
+    local pkg_type="${1:-}"
+    local pkg_name="${2:-}"
 
     if [ -z "$pkg_type" ] || [ -z "$pkg_name" ]; then
         echo -e "${RED}Error:${NC} Missing arguments"
@@ -166,25 +181,28 @@ remove_package() {
         exit 1
     fi
 
+    # Which saved names count as this package (pip ignores upper and lower case)
+    local list same
+    # shellcheck disable=SC2016  # $p is a jq variable, not one of ours
     case "$pkg_type" in
-        apk)
-            jq "del(.apk_packages[] | select(. == \"$pkg_name\"))" "$PERSIST_CONFIG" > "${PERSIST_CONFIG}.tmp"
-            mv "${PERSIST_CONFIG}.tmp" "$PERSIST_CONFIG"
-            echo -e "${GREEN}-${NC} Removed '$pkg_name' from persistent APK packages"
-            echo -e "${YELLOW}Note:${NC} Package is still installed until container restart"
-            ;;
-        pip)
-            jq "del(.pip_packages[] | select(. == \"$pkg_name\"))" "$PERSIST_CONFIG" > "${PERSIST_CONFIG}.tmp"
-            mv "${PERSIST_CONFIG}.tmp" "$PERSIST_CONFIG"
-            echo -e "${GREEN}-${NC} Removed '$pkg_name' from persistent pip packages"
-            echo -e "${YELLOW}Note:${NC} Package is still installed until container restart"
-            ;;
+        apk) list=apk_packages same='. == $p' ;;
+        pip) list=pip_packages same='ascii_downcase == ($p | ascii_downcase)' ;;
         *)
             echo -e "${RED}Error:${NC} Unknown package type '$pkg_type'"
             echo "Usage: persist-install remove <apk|pip> <package>"
             exit 1
             ;;
     esac
+
+    if ! jq -e --arg p "$pkg_name" "any(.${list}[]; $same)" "$PERSIST_CONFIG" >/dev/null; then
+        echo -e "${RED}Error:${NC} '$pkg_name' is not in the persistent $pkg_type packages (see: persist-install list)"
+        echo "Packages from the add-on's Configuration tab are removed there."
+        exit 1
+    fi
+
+    update_config --arg p "$pkg_name" ".${list} |= map(select($same | not))"
+    echo -e "${GREEN}-${NC} Removed '$pkg_name' from persistent $pkg_type packages"
+    echo -e "${YELLOW}Note:${NC} Package is still installed until container restart"
 }
 
 # Main command handler

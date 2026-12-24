@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.7.0.2
+
+Bug fixes. The numbers refer to `docs/requests.md`.
+
+**Terminal**
+- **Pasting after a right-click no longer splits the screen or ends the session** (B17). tmux opened a hidden menu under the browser's own, in which every letter is a command. It is gone.
+- **Clicking no longer overwrites the clipboard** (B1, upstream #159). A click where the mouse slips by one character counted as a drag.
+- **A double-click no longer locks the terminal** (B18). It copies the word, a triple-click the line, and you can go on typing.
+- **Ctrl+Z no longer freezes Claude** (B5). There was no shell to resume it from.
+
+**Login**
+- The login link is found when a second window or split is open (B12), is announced again if Home Assistant was not ready for it (B13), and an old link is no longer announced hours later (B8).
+- The status bar shows you as logged in when you use `claude_code_oauth_token` (B15).
+
+**Claude and Home Assistant**
+- **HA Smart Context works** (B2). It was saved where Claude never looks, listed no add-ons, and failed when the add-on started before Home Assistant. It no longer contains log lines, and it now tells Claude to back up files, check the configuration before a restart, and keep custom cards on your own system.
+- **The Home Assistant tools work in every folder** (B9), not only when Claude starts in `/config`.
+
+**Starting up**
+- Extra packages are installed in the background and appear a little later, so a slow network no longer delays the terminal (B3). One wrong name no longer blocks the others (B11), and a quote in a name or a damaged list no longer stops the add-on from starting (B10).
+- Old login files in `/config/claude-config` are taken over once instead of overwriting newer ones at every start (B4).
+
+- **Claude's own updates install again** (B19). On this system the download never started, so without an earlier saved copy you stayed on the version from the day the add-on was built.
+
+**Settings**
+- Switching off `ha_smart_context` or `enable_ha_mcp` now really takes it away from Claude (B20). A `home-assistant` entry that you made in Claude yourself is left alone.
+
+**Other**
+- Links on look-alike addresses are no longer taken for the login link (B21).
+- `persist-install remove` ignores capitals for pip packages and says so when there is nothing to remove (B14). `claude-doctor` no longer reports success when Claude cannot be reached (B16).
+- Publishing images works for account names with capitals (B6). Guides corrected (B7).
+
 ## 2.7.0.1
 
 Fork release, based on upstream 2.7.0.
