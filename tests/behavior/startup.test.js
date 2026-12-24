@@ -5,7 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const { Sandbox } = require('./sandbox.js');
+const path = require('node:path');
+const { Sandbox, ADDON } = require('./sandbox.js');
 
 const start = async (t, setup, prepare) => {
     const box = new Sandbox(t, setup);
@@ -111,18 +112,42 @@ test("Home Assistant's own token is not written into Claude's settings", async (
 
 // --- Home Assistant tools (ha-mcp) ---
 
+const TESTED = /^HA_MCP_TESTED="(.+)"$/m.exec(fs.readFileSync(path.join(ADDON, 'scripts', 'setup-ha-mcp.sh'), 'utf8'))[1];
+
 test('the Home Assistant tools are set up in the chosen version', async (t) => {
-    assert.strictEqual(mcpAdd(await start(t)).at(-1), 'ha-mcp@7.11.0');
-    assert.strictEqual(mcpAdd(await start(t, { options: { ha_mcp_version: '8.0.0' } })).at(-1), 'ha-mcp@8.0.0');
+    // Each release with the Python it needs. 7.11.0 was filled in by default
+    // before, so whoever still has it saved gets the new one too.
+    for (const [setting, python, version] of [
+        [undefined, '3.14', TESTED], ['', '3.14', TESTED], ['7.11.0', '3.14', TESTED],
+        ['7.11', '3.13', '7.11'], ['8.0.0', '3.13', '8.0.0'], ['9.2.0', '3.13', '9.2.0'],
+        ['9.3.0', '3.14', '9.3.0'], ['10.0.0', '3.14', '10.0.0'], ['latest', '3.14', 'latest'],
+    ]) {
+        const box = await start(t, setting === undefined ? {} : { options: { ha_mcp_version: setting } });
+        const args = mcpAdd(box);
+        assert.strictEqual(args.at(-1), `ha-mcp@${version}`, `setting ${setting}`);
+        assert.strictEqual(args[args.indexOf('--python') + 1], python, `setting ${setting}`);
+    }
+});
+
+test('the web page of the Home Assistant tools stays off', async (t) => {
+    assert.ok(mcpAdd(await start(t)).includes('HA_MCP_DISABLE_SETTINGS_UI=1'));
+});
+
+test('the Home Assistant tools stay when the settings cannot be read (B26)', async (t) => {
+    const { box, removed } = await withEntries(t, {}, { user: OURS, down: true });
+    assert.strictEqual(box.calls('ttyd').length, 1);
+    assert.deepStrictEqual(removed, []);
+    assert.match(box.log(), /Could not read the settings/);
 });
 
 const OURS = 'http://supervisor/core';
 const YOURS = 'http://homeassistant.local:8123';
 // Starts with entries in Claude's settings; returns which scopes were removed
-const withEntries = async (t, options, { user, local }) => {
+const withEntries = async (t, options, { user, local, down }) => {
     const servers = (url) => (url ? { mcpServers: { 'home-assistant': { env: { HOMEASSISTANT_URL: url } } } } : {});
     const box = await start(t, { options }, (b) => {
         b.write('/data/home/.claude.json', JSON.stringify({ ...servers(user), projects: { [b.at('/config')]: servers(local), '/x': {} } }));
+        if (down) b.write('/settings-down', '');
         // Like the real one: a removed entry is gone from the file
         b.reply('claude', `[ "$1 $2" = "mcp remove" ] || exit 0
 [ "$4" = user ] && what='del(.mcpServers)' || what='del(.projects[].mcpServers)'

@@ -5,6 +5,31 @@
 
 set -e
 
+# The release this add-on is tested with; used unless you choose another one
+HA_MCP_TESTED="9.5.0"
+
+# The release to run
+ha_mcp_version() {
+    local version
+    version=$(bashio::config 'ha_mcp_version' '') || version=""
+    case "$version" in
+        # 7.11.0 was filled in by default up to 2.7.0.2, and Home Assistant keeps
+        # it once you have saved any setting. To really stay there, enter 7.11.
+        "" | null | 7.11.0) version="$HA_MCP_TESTED" ;;
+    esac
+    printf '%s' "$version"
+}
+
+# The Python it needs: 3.14 from 9.3.0 on (and for "latest"), 3.13 before
+ha_mcp_python() {
+    if [[ "$1" =~ ^([0-9]+)(\.([0-9]+))? ]] &&
+        ((10#${BASH_REMATCH[1]} * 1000 + 10#${BASH_REMATCH[3]:-0} < 9003)); then
+        printf '3.13'
+    else
+        printf '3.14'
+    fi
+}
+
 # Says "ours", "yours" or nothing for the home-assistant entry in a scope.
 # Only this add-on's own entries go through the Supervisor; one that you made
 # yourself has the address of your Home Assistant and must be left alone.
@@ -30,8 +55,13 @@ remove_ha_mcp() {
 # Check if ha-mcp setup should be enabled
 configure_ha_mcp_server() {
     local enable_ha_mcp
-    enable_ha_mcp=$(bashio::config 'enable_ha_mcp' 'true')
+    enable_ha_mcp=$(bashio::config 'enable_ha_mcp' 'true') || enable_ha_mcp=""
 
+    # Not "off": Home Assistant did not say. Then what is there stays.
+    if [ -z "$enable_ha_mcp" ]; then
+        bashio::log.warning "Could not read the settings - leaving the Home Assistant tools as they are"
+        return 0
+    fi
     if [ "$enable_ha_mcp" != "true" ]; then
         bashio::log.info "ha-mcp integration is disabled in configuration"
         remove_ha_mcp
@@ -47,13 +77,14 @@ configure_ha_mcp_server() {
     fi
 
     # Check if uv/uvx is available
-    if ! command -v uvx &> /dev/null; then
+    if ! command -v uvx &>/dev/null; then
         bashio::log.warning "uvx not found - ha-mcp setup skipped"
         return 0
     fi
 
-    local version
-    version=$(bashio::config 'ha_mcp_version' '7.11.0')
+    local version python
+    version=$(ha_mcp_version)
+    python=$(ha_mcp_python "$version")
 
     # Remove existing ha-mcp configuration if present (to ensure clean state).
     # The claude calls below run on the boot path, so they must never block
@@ -66,9 +97,8 @@ configure_ha_mcp_server() {
         return 0
     fi
 
-    # ha-mcp >= 4.x requires CPython 3.13 exactly, which no Alpine release
-    # ships — uv provisions a managed musl 3.13 build (persisted under /data
-    # via XDG_DATA_HOME, so it downloads once).
+    # uv uses the image's own Python when that is the right version, and
+    # otherwise downloads one once (kept under /data via XDG_DATA_HOME).
     # --index-strategy unsafe-best-match: the HA wheels index doesn't carry
     # every version, so let uv consider all indexes (#77/#79)
     #
@@ -80,22 +110,27 @@ configure_ha_mcp_server() {
     # already runs under with-contenv, so SUPERVISOR_TOKEN is in the
     # environment ttyd, tmux, and claude inherit; tmux.conf also lists it in
     # update-environment so re-attached sessions keep it.
+    #
+    # HA_MCP_DISABLE_SETTINGS_UI: ha-mcp would otherwise leave a small web page
+    # running in the background, on an address you cannot reach from outside
+    # this container.
     # shellcheck disable=SC2016  # literal ${SUPERVISOR_TOKEN} is the point
     if timeout 30 claude mcp add --scope user home-assistant \
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
-        -- uvx --python 3.13 --index-strategy unsafe-best-match "ha-mcp@${version}"; then
+        --env "HA_MCP_DISABLE_SETTINGS_UI=1" \
+        -- uvx --python "$python" --index-strategy unsafe-best-match "ha-mcp@${version}"; then
         bashio::log.info "ha-mcp ${version} configured for Claude Code"
 
         # Pre-warm the uv environment in the background (managed Python
         # download + dependency resolution) so the first MCP connection
         # doesn't hit the client startup timeout
-        (uvx --python 3.13 --index-strategy unsafe-best-match \
+        (uvx --python "$python" --index-strategy unsafe-best-match \
             --from "ha-mcp@${version}" python -c "" >/dev/null 2>&1 || true) &
         bashio::log.info "Pre-warming ha-mcp environment in background"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add --scope user home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- uvx --python 3.13 --index-strategy unsafe-best-match ha-mcp@${version}"
+        bashio::log.warning "You can manually run: claude mcp add --scope user home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- uvx --python ${python} --index-strategy unsafe-best-match ha-mcp@${version}"
     fi
 }
 

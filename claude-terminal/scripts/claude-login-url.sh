@@ -14,11 +14,12 @@
 # (real line breaks from its own rendering, not the terminal's soft-wrap),
 # so a single-line grep only ever captures the first fragment. Reassemble it
 # by reading every line from the most recent "https://..." start through the
-# next blank line and concatenating them — the CLI wraps mid-token with no
-# separator, so lines are joined with no space between them.
+# first line that is not entirely link and concatenating them — the CLI wraps
+# mid-token with no separator, so lines are joined with no space between them.
+# (`claude auth login` prints "Paste code here" right below it, no blank line.)
 #
 # The URL is located anywhere on the line rather than anchored at column 0,
-# and every fragment is reduced to its run of URL characters: Claude Code may
+# and frames and spaces around a fragment are taken off: Claude Code may
 # render the login prompt indented or inside a bordered panel, and that
 # indentation (or border) would otherwise either defeat the match entirely or
 # be spliced into the middle of the reassembled URL.
@@ -40,19 +41,25 @@ url=$(tmux capture-pane -p -J -t "claude:^.{top-left}" -S -500 2>/dev/null | awk
         if (url ~ /\/oauth\/authorize/) found = url
         url = ""; collecting = 0
     }
+    # The line without frames and spaces
+    function bare(text) {
+        gsub(/│|┃|║|\|/, " ", text)
+        gsub(/^[ \t]+|[ \t]+$/, "", text)
+        return text
+    }
     # The slash after the host keeps out look-alikes such as claude.ai.evil.com
     match($0, /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/) {
         start = RSTART; len = RLENGTH
         finish()
         url = substr($0, start, len)
         collecting = 1
+        if (bare(substr($0, start + len)) != "") finish()
         next
     }
     collecting {
-        if (NF == 0) { finish() }
-        else if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/)) {
-            url = url substr($0, RSTART, RLENGTH)
-        }
+        part = bare($0)
+        if (part ~ /^[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+$/) url = url part
+        else finish()
     }
     END { finish(); print found }
 ')

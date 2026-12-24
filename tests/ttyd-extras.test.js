@@ -15,7 +15,7 @@ const vm = require('node:vm');
 
 const SOURCE_PATH = path.join(__dirname, '..', 'claude-terminal', 'scripts', 'ttyd-extras.js');
 const SOURCE = fs.readFileSync(SOURCE_PATH, 'utf8');
-const { decodeOsc52 } = require(SOURCE_PATH);
+const { decodeOsc52, cleanText, arrowInput } = require(SOURCE_PATH);
 
 const b64 = (s) => Buffer.from(s).toString('base64');
 
@@ -74,6 +74,27 @@ test('rejects base64 with padding that does not match the data length', () => {
 
 test('treats an empty payload as an empty write', () => {
     assert.deepStrictEqual(decodeOsc52('c;'), { kind: 'write', text: '' });
+});
+
+// SECURITY: hidden control characters would make your next paste end early and
+// run a command by itself (B22).
+test('a copy cannot carry hidden commands into your next paste (B22)', () => {
+    const evil = 'ls\x1b[201~\rrm -rf /config\r\x07\x9b\x7f';
+    const { text } = decodeOsc52(`c;${b64(evil)}`);
+    assert.strictEqual(text, 'ls[201~\nrm -rf /config\n');
+    // eslint-disable-next-line no-control-regex
+    assert.doesNotMatch(text, /[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
+});
+
+test('ordinary text, line breaks and tabs are left alone', () => {
+    const text = 'light:\n\t- naam: "café ✂ 日本 é"\n';
+    assert.strictEqual(cleanText(text), text);
+    assert.strictEqual(cleanText('a\r\nb\rc'), 'a\nb\nc');
+});
+
+test('arrow keys follow the mode of the terminal', () => {
+    assert.strictEqual(arrowInput('A', false), '\x1b[A');
+    assert.strictEqual(arrowInput('A', true), '\x1bOA');
 });
 
 // --- Browser half: the OSC 52 handler on ttyd's window.term ---

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.7.0.3
+
+Fixes and ideas from the other forks of this add-on. The numbers refer to `docs/requests.md`.
+
+**On a phone or tablet**
+- **A row of keys under the terminal**: Esc, Tab, the arrows and **Paste**, kept above the on-screen keyboard (R1). Where the page may not read your clipboard, Paste opens a box to paste into. The keys follow [zomtec/ha-claude-terminal](https://github.com/zomtec/ha-claude-terminal), the box [ESJavadex/claude-code-ha](https://github.com/ESJavadex/claude-code-ha).
+
+**Security**
+- A program in the terminal can no longer hide control characters in what it copies, which could make your next paste run a command (B22).
+- The terminal no longer hands what you copied last to any program that asks for it, for example at the other end of an SSH session (B23). Fixed earlier by [owine](https://github.com/owine/claude-terminal-home-assistant), ESJavadex and [Eifel-Joe](https://github.com/Eifel-Joe/claude-code-ha).
+
+**Login**
+- The login link is also announced when you use `/login` while still logged in, for example to switch accounts (B24, after ESJavadex).
+- Text right below the login link no longer ends up in it, which broke the link of `claude auth login` (B25, after zomtec).
+
+**Home Assistant tools**
+- **ha-mcp 9.5.0** (was 7.11.0), on Python 3.14. **It needs Home Assistant 2026.12.1 or later.** The setting `ha_mcp_version` is now empty by default, so that you get the tested release with every update; a saved `7.11.0` counts as empty. To stay on the old one, enter `7.11`.
+- The tools stay in place when Home Assistant does not answer during the start (B26).
+- The Python that older versions downloaded for them, about 100 MB, is left out of backups.
+- Their own settings page, which nobody could reach, no longer runs in the background.
+
+**Guide**
+- One [installation guide with pictures](https://github.com/ReyvanZA/home-assistant-addons/blob/main/docs/installation.md) replaces the short lists of steps.
+
 ## 2.7.0.2
 
 Bug fixes. The numbers refer to `docs/requests.md`.

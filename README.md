@@ -6,14 +6,15 @@ This repository contains a custom add-on that integrates Anthropic's Claude Code
 
 ## Installation
 
-**[Installation guide with pictures](docs/installation.md)**: every step, from adding the repository to logging in.
+**[Follow the installation guide](docs/installation.md)**, with a picture for every step: adding the repository, installing, logging in, updating and going back.
 
-In short:
+[![The app page of Claude Terminal in Home Assistant](docs/images/06-app-page.png)](docs/installation.md)
 
-1. Go to **Settings** → **Apps** and select **Install app**
-2. In the top-right corner, select the three dots menu, and select **Repositories**
-3. Add the URL: `https://github.com/ReyvanZA/home-assistant-addons`
-4. Select **Add**, then install and start **Claude Terminal** from the store
+The address of this repository, which you need in the first step:
+
+```
+https://github.com/ReyvanZA/home-assistant-addons
+```
 
 ## Add-ons
 
@@ -61,6 +62,8 @@ If you have any questions or issues with this version, please create an issue in
 Claude Terminal was created by **Tom Cassady** ([@heytcass](https://github.com/heytcass)). The original project is [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), and most of the code here is his work.
 
 This fork is maintained by [@ReyvanZA](https://github.com/ReyvanZA). It started from version 2.7.0 of the original. Everything changed since then is listed in the [changelog](claude-terminal/CHANGELOG.md), under versions 2.7.0.1 and later.
+
+Several fixes in 2.7.0.3 follow the work in other forks: [zomtec/ha-claude-terminal](https://github.com/zomtec/ha-claude-terminal), [ESJavadex/claude-code-ha](https://github.com/ESJavadex/claude-code-ha), [owine/claude-terminal-home-assistant](https://github.com/owine/claude-terminal-home-assistant) and [Eifel-Joe/claude-code-ha](https://github.com/Eifel-Joe/claude-code-ha).
 
 From the original author: This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities.
 

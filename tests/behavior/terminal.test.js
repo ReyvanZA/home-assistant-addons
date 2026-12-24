@@ -6,6 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const { ADDON } = require('./sandbox.js');
 
 const CODE = 'k9hTvXq2#sR'; // same as in terminal_mouse.py
@@ -50,4 +52,26 @@ test('mouse and keyboard', async (t) => {
     await t.test('Ctrl+Z works as usual in shell mode', () => {
         assert.strictEqual(seen['Ctrl+Z in shell mode'].received, '\x1a');
     });
+});
+
+// Answers what a program in the terminal gets when it asks for the clipboard
+const ASK = `import os, select, sys, tty
+tty.setraw(0); sys.stdout.write("\\x1b]52;c;?\\x07"); sys.stdout.flush()
+got = os.read(0, 4096) if select.select([0], [], [], 2)[0] else b""
+open(sys.argv[1], "wb").write(got)`;
+
+test('a program cannot read what you copied last (B23)', async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-'));
+    const env = { ...process.env, TERM: 'xterm-256color', LANG: 'C.UTF-8', HOME: dir };
+    const tmux = (...args) => execFileSync('tmux', ['-S', path.join(dir, 's'), ...args], { env, stdio: 'pipe' }).toString();
+    t.after(() => { try { tmux('kill-server'); } catch { /* gone */ } fs.rmSync(dir, { recursive: true }); });
+    fs.writeFileSync(path.join(dir, 'ask.py'), ASK);
+    tmux('-f', path.join(ADDON, 'scripts', 'tmux.conf'), 'new-session', '-d', '-s', 'x', 'sleep 60');
+    try { tmux('show', '-s', 'get-clipboard'); } catch { return t.skip('this tmux is older than the one in the add-on'); }
+    tmux('set-buffer', 'secret');
+    const out = path.join(dir, 'out');
+    tmux('new-window', '-t', 'x', `python3 ${dir}/ask.py ${out}`);
+    for (let i = 0; i < 60 && !fs.existsSync(out); i++) await new Promise((r) => { setTimeout(r, 100); });
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.strictEqual(fs.readFileSync(out, 'latin1'), '');
 });

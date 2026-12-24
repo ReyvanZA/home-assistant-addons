@@ -91,6 +91,21 @@ jobs:
               done
             '
 
+      - name: Smoke test — the Home Assistant tools start in this image
+        if: matrix.arch == 'amd64'
+        run: |
+          docker run --rm --entrypoint /bin/bash test/claude-terminal:amd64 -c '
+            source <(sed -n "/^HA_MCP_TESTED=/p; /^ha_mcp_python()/,/^}/p" /opt/scripts/setup-ha-mcp.sh)
+            uvx --python "$(ha_mcp_python "$HA_MCP_TESTED")" --index-strategy unsafe-best-match \
+              "ha-mcp@${HA_MCP_TESTED}" --version'
+
+      - name: Smoke test — tmux does not hand out the clipboard (B23)
+        if: matrix.arch == 'amd64'
+        run: |
+          docker run --rm -e TERM=xterm-256color --entrypoint /bin/bash test/claude-terminal:amd64 -c '
+            tmux -f /opt/scripts/tmux.conf new-session -d "sleep 30"
+            [ "$(tmux show -sv get-clipboard)" = off ]'
+
       - name: Smoke test — add-on boots and serves the terminal
         if: matrix.arch == 'amd64'
         # Runs the real entrypoint with no Supervisor. bashio in this base

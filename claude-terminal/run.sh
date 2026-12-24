@@ -87,7 +87,7 @@ migrate_legacy_auth_files() {
         if [ -d "$legacy_path" ] && [ -n "$(ls -A "$legacy_path" 2>/dev/null)" ]; then
             bashio::log.info "Migrating auth files from: $legacy_path"
             # "/." rather than "/*", which skips names that start with a dot
-            if cp -r "$legacy_path"/. "$target_dir/" 2>/dev/null; then
+            if cp -R "$legacy_path"/. "$target_dir/" 2>/dev/null; then
                 find "$target_dir" -type f -exec chmod 600 {} \;
                 migrated=true
             else

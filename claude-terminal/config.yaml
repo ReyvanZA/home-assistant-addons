@@ -1,7 +1,7 @@
 ---
 name: "Claude Terminal"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "2.7.0.2"
+version: "2.7.0.3"
 slug: "claude_terminal"
 init: false
 
@@ -34,6 +34,7 @@ ports_description:
   7681/tcp: "Direct web terminal access. Not needed for ingress, and NOT password-protected: anyone who can reach this port (and any other add-on) gets a root shell in the container, with no Home Assistant login. Leave unset unless the port is firewalled."
 
 # Add-on configuration options
+# ha_mcp_version: empty means the release this version is tested with
 options:
   auto_launch_claude: true
   claude_auto_update: true
@@ -44,7 +45,7 @@ options:
   claude_extra_args: ""
   ha_smart_context: true
   enable_ha_mcp: true
-  ha_mcp_version: "7.11.0"
+  ha_mcp_version: ""
   persistent_apk_packages: []
   persistent_pip_packages: []
 schema:
@@ -70,6 +71,8 @@ schema:
 # Supervisor moves to relative-path matching these stop matching, which
 # fails safe: backups just grow again.
 #   .cache: XDG_CACHE_HOME (uv's ha-mcp cache lives here)
+#   .local/share/uv/python: a Python that uv downloaded for ha-mcp, about
+#     100 MB. Up to 2.7.0.2 always; now only for ha-mcp before 9.3
 #   home/.claude/cache: Claude Code's own cache
 #   home/.local/bin/claude + .local/share/claude/versions: the native Claude
 #     install (~250 MB). Always excluded together, so a restore never brings
@@ -81,6 +84,7 @@ backup_exclude:
   - "*_claude_terminal/home/.claude/cache"
   - "*_claude_terminal/home/.local/bin/claude"
   - "*_claude_terminal/.local/share/claude/versions"
+  - "*_claude_terminal/.local/share/uv/python"
 
 # Volume mappings for file access
 map:

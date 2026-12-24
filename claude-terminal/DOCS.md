@@ -8,15 +8,11 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Installation
 
-**[Installation guide with pictures](https://github.com/ReyvanZA/home-assistant-addons/blob/main/docs/installation.md)**
+**[Follow the installation guide](https://github.com/ReyvanZA/home-assistant-addons/blob/main/docs/installation.md)**, with a picture for every step: adding the repository, installing, logging in, updating and going back.
 
-1. Add this repository to your Home Assistant add-on store
-2. Install the Claude Terminal add-on
-3. Start the add-on
-4. Click "OPEN WEB UI" to access the terminal
-5. On first use, run through the OAuth login: a **"Claude Code login"** notification with a clickable authorize link appears in Home Assistant (bell icon) within a few seconds. Open it, authorize, and paste the code you get back into the terminal
+[![The app page of Claude Terminal in Home Assistant](https://raw.githubusercontent.com/ReyvanZA/home-assistant-addons/main/docs/images/06-app-page.png)](https://github.com/ReyvanZA/home-assistant-addons/blob/main/docs/installation.md)
 
-Your credentials are stored under `/data` and persist across restarts and add-on updates, so you won't need to log in again.
+Your login is stored under `/data` and survives restarts and updates, so you log in once.
 
 ## Options
 
@@ -31,7 +27,7 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
 | `ha_smart_context` | `true` | Tell Claude about your setup: version, add-ons, number of entities, and how to work safely. Saved as `~/.claude/rules/home-assistant.md`, which Claude reads at the start of each session; your own `~/.claude/CLAUDE.md` is left alone. |
 | `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. |
-| `ha_mcp_version` | `"7.11.0"` | ha-mcp release to run. |
+| `ha_mcp_version` | `""` | ha-mcp release to run. Empty means the one this version is tested with, now 9.5.0. That one needs Home Assistant 2026.12.1 or later; with an older Home Assistant, enter `7.11` or, better, update Home Assistant. A saved `7.11.0`, the old default, counts as empty. |
 | `persistent_apk_packages` | `[]` | APK packages reinstalled in the background on every startup, so they appear a little later than the terminal. If a tool of your own in Claude (an MCP server or hook) needs one, reconnect it once after a start. |
 | `persistent_pip_packages` | `[]` | Python packages, likewise. |
 
@@ -57,7 +53,8 @@ ha-context      # refresh the Home Assistant context file
 - **Copying**: drag to select, double-click for a word, triple-click for a line. The selection is copied to your clipboard when you let go, and a small "Copied to clipboard" message appears in the corner. A click, a double-click on empty space, or a drag over just one or two characters copies nothing, so that clicking never costs you what you copied before. This works for Claude Code's own copy actions too (such as "press c to copy").
 - **If the browser blocks it** (the message says so instead; most likely over plain-HTTP Home Assistant, where browsers restrict clipboard access): hold **Shift** while you drag (**Option** on macOS). That bypasses tmux and uses the browser terminal's own selection, which is copied as soon as you release (a ✂ flashes). Wrapped lines are copied with line breaks, so rejoin long ones (like URLs) by hand.
 - **Your own tmux settings**: put them in `~/.tmux.local.conf` (`/data/home/.tmux.local.conf`). `~/.tmux.conf` is rewritten from the add-on on every start, and it sources `~/.tmux.local.conf` last, so your settings win and survive restarts.
-- **Pasting**: use `Ctrl+Shift+V`, or right-click and choose Paste. On a phone, the clipboard button of your keyboard works too. If you have scrolled up, press `q` first: text pasted while scrolling is lost.
+- **Pasting**: use `Ctrl+Shift+V`, or right-click and choose Paste. If you have scrolled up, press `q` first: text pasted while scrolling is lost.
+- **On a phone or tablet** there is a row of keys under the terminal: Esc, Tab, the arrows and **Paste**. If the browser or the Home Assistant app does not let the page read your clipboard, Paste opens a box: hold your finger down in it, paste, and choose **Insert**.
 - **Ctrl+Z** does nothing while Claude was started by the add-on, because there is no shell to come back from. In shell mode it works as usual.
 - **New line without sending**: `Shift+Enter` inserts a line break in Claude's prompt (the terminal sends `\` + Enter for it, which Claude Code treats as a newline). `/terminal-setup` isn't needed and can't configure this browser terminal.
 
@@ -72,7 +69,7 @@ The terminal starts in `/config` (your Home Assistant configuration). Also mount
 
 The bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server connects Claude to Home Assistant through the Supervisor API — no token setup needed. Claude can query states, control devices, and manage automations, scripts, and dashboards in natural language.
 
-ha-mcp requires Python 3.13, which Alpine doesn't ship — the add-on provisions a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
+ha-mcp is downloaded with [uv](https://github.com/astral-sh/uv) into `/data` on first use, in the background, so that the first connection is fast. It uses the Python in the add-on when that is the version it needs (3.14 for ha-mcp 9.3 and later), and otherwise downloads one, which is kept across restarts.
 
 Disable it with `enable_ha_mcp: false` if you don't want Claude to have this access.
 
