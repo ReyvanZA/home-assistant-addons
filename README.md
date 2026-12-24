@@ -6,12 +6,14 @@ This repository contains a custom add-on that integrates Anthropic's Claude Code
 
 ## Installation
 
-To add this repository to your Home Assistant instance:
+**[Installation guide with pictures](docs/installation.md)**: every step, from adding the repository to logging in.
+
+In short:
 
 1. Go to **Settings** → **Apps** and select **Install app**
 2. In the top-right corner, select the three dots menu, and select **Repositories**
 3. Add the URL: `https://github.com/ReyvanZA/home-assistant-addons`
-4. Select **Add**
+4. Select **Add**, then install and start **Claude Terminal** from the store
 
 ## Add-ons
 

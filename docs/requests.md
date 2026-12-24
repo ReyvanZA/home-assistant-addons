@@ -50,3 +50,4 @@ Not sorted yet; that happens at the start of the first phase.
 | R1 | Logging in must work from a phone, without fighting the terminal over copy and paste. B17 removes the cause that was found; not yet tried on a phone | Real use, 2026-12-23 |
 | R2 | Control the session from the Claude app | Owner used it, 2026-12-23 |
 | R3 | The terminal showed an unexpected split screen. Found: B17 | Real use, 2026-12-23 |
+| R4 | A better installation guide, with pictures. Made: `docs/installation.md` | Asked 2026-12-24 |
