@@ -1,0 +1,163 @@
+# Installing Claude Terminal
+
+From nothing to a working Claude in your Home Assistant. Count on a few minutes of clicking, plus the time Home Assistant needs to build the app.
+
+Home Assistant used to call apps "add-ons". You may still see both words. The pictures were taken in the dark theme; the version number on your screen can be newer.
+
+- [Before you start](#before-you-start)
+- [1. Add the repository](#1-add-the-repository)
+- [2. Install](#2-install)
+- [3. Start and open](#3-start-and-open)
+- [4. Log in](#4-log-in)
+- [5. Try it](#5-try-it)
+- [Settings](#settings)
+- [Updating](#updating)
+- [Going back to an earlier version](#going-back-to-an-earlier-version)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Before you start
+
+You need:
+
+- **Home Assistant with apps**, so Home Assistant OS, on a 64-bit PC (amd64) or 64-bit ARM (aarch64, such as a Raspberry Pi 4 or 5). Home Assistant Container has no apps.
+- **An administrator account** in Home Assistant.
+- **A Claude account** with a paid subscription, or an Anthropic Console account that is billed for use.
+
+Two things to do first:
+
+1. **Make a backup.** Go to **Settings** → **System** → **Backups** → **Backup now** → **Manual backup**. Claude will be able to change your configuration, so you want a way back.
+2. **Running Home Assistant in a virtual machine on Proxmox?** Set the processor type of the VM to `host`. Then shut the VM down completely and start it again; a reboot is not enough. With the default type, Claude can hang or crash.
+
+> **Know what you are installing.** Claude gets administrator-level access to Home Assistant: it can read and change your configuration and control your devices. Newer versions of Claude carry out what they judge to be low-risk without asking. To be asked every time, set `claude_extra_args` to `--permission-mode manual` under [Settings](#settings) before you begin. See the [security notes](../claude-terminal/DOCS.md#security-notes).
+
+## 1. Add the repository
+
+1. Go to **Settings** → **Apps** and select **Install app**, at the bottom right.
+
+   ![The Install app button](images/01-install-app.png)
+
+2. Select the three dots at the top right, then **Repositories**.
+
+   ![The three dots menu with Repositories](images/02-repositories.png)
+
+3. Select **Add**, at the bottom right.
+
+   ![The Add button](images/03-add.png)
+
+4. Paste this address and select **Add**:
+
+   ```
+   https://github.com/ReyvanZA/home-assistant-addons
+   ```
+
+   ![The Add repository window with the address filled in](images/04-add-repository.png)
+
+5. Go back to the app store with the arrow at the top left.
+
+## 2. Install
+
+1. Find **Claude Terminal for Home Assistant** in the store and select **Claude Terminal**. Not there? Reload the page.
+
+   ![Claude Terminal in the app store](images/05-store.png)
+
+2. Select **Install**.
+
+Home Assistant now builds the app on your own machine, which takes a few minutes and longer on a slow one. It can look as if nothing is happening. Leave it alone until the **Start** button appears.
+
+## 3. Start and open
+
+1. Select **Start** and wait until it says **Running**.
+2. Turn on **Show in sidebar** if you want Claude in the menu on the left. Leave **Start on boot** on.
+
+   ![The switches, with Show in sidebar marked](images/07-controls.png)
+
+3. Select **Open Web UI**.
+
+   ![The app page with Open Web UI marked](images/06-app-page.png)
+
+## 4. Log in
+
+You do this once. Your login survives restarts and updates.
+
+1. The first time, Claude may ask which colours you like. Choose with the arrow keys and press `Enter`.
+2. Choose how to log in. With a Claude subscription, that is the first choice. Press `Enter`.
+
+   ![The login choices in the terminal](images/09-login-method.png)
+
+3. Claude now shows a long address. **Don't copy it from the terminal**, because it easily gets damaged. Select **Notifications** (the bell) in Home Assistant instead, and open the link in **Claude Code login**. It appears within a few seconds.
+4. Log in to Claude in the page that opens and approve. You get a code. Copy it.
+5. Go back to the terminal and paste the code:
+   - **Computer:** `Ctrl+Shift+V`, or right-click and choose **Paste**.
+   - **Phone:** the clipboard button of your keyboard.
+
+   ![Where the code goes; the address is covered in this picture](images/10-login-code.png)
+
+6. Press `Enter`. The word **Auth** in the bar at the bottom turns green when you are logged in.
+7. Claude may ask whether you trust the files in `/config`. That is your own Home Assistant configuration, so choose yes to go on.
+
+Paste the code soon: it works once, for a short time, and only in the window that gave you the address.
+
+## 5. Try it
+
+Start with something that changes nothing:
+
+```
+Which of my entities are unavailable? Only look, don't change anything.
+```
+
+The first start also downloads the Home Assistant tools (about 150 to 250 MB) in the background. If Claude says it can't reach Home Assistant, wait a few minutes and restart the app.
+
+## Settings
+
+You don't have to change anything. The settings are on the **Configuration** tab, and [the documentation](../claude-terminal/DOCS.md#options) explains each one. Restart the app after a change.
+
+<details>
+<summary>Picture of the Configuration tab with the default settings</summary>
+
+![The Configuration tab](images/08-options.png)
+
+</details>
+
+Two to be careful with:
+
+- **`dangerously_skip_permissions`**: Claude no longer asks before it does something. Leave it off.
+- **The network port 7681**: anyone on your network who can reach it gets full access, without a password. Leave it empty.
+
+## Updating
+
+When there is a new version, the app page shows **Update available**.
+
+1. Select **Update**.
+2. Keep the option to make a backup first switched on.
+3. Wait. Home Assistant builds the new version, just like the first time, and your login is kept.
+
+Claude itself updates separately, in the background, each time the app starts.
+
+## Going back to an earlier version
+
+This uses the backup that was made before the update.
+
+1. Go to **Settings** → **System** → **Backups** → **Show all backups**.
+2. Select the backup from before the update.
+3. Under **Select what to restore**, choose only **Claude Terminal**.
+4. Select **Restore**.
+
+This also puts back the login and conversations from that moment. Your Home Assistant configuration stays as it is, so changes that Claude made there are not undone.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Claude Terminal isn't in the store | Reload the page. Still missing: check the address under **Repositories** |
+| Installing fails | Your machine may be short of memory or disk space. Restart Home Assistant and try again |
+| No **Claude Code login** notification | Wait ten seconds. Still nothing: see [Logging in](../claude-terminal/DOCS.md#troubleshooting) |
+| "Invalid request format" or an error with 400 | The address was damaged or the code is too old. Type `/login` and start again with the link in the notification |
+| Pasting does nothing | You have probably scrolled up. Press `q` and paste again |
+| Claude hangs, or the processor is at 100% | On Proxmox: set the processor type to `host`, see [Before you start](#before-you-start) |
+| Anything else | Look at the **Log** tab of the app, or [open an issue](https://github.com/ReyvanZA/home-assistant-addons/issues) |
+
+More help is in the [documentation](../claude-terminal/DOCS.md).
+
+---
+
+Claude Terminal was created by **Tom Cassady** ([@heytcass](https://github.com/heytcass)). This guide belongs to the [fork](../README.md#credits) by [@ReyvanZA](https://github.com/ReyvanZA).

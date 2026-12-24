@@ -29,6 +29,8 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Installation
 
+**[Installation guide with pictures](https://github.com/ReyvanZA/home-assistant-addons/blob/main/docs/installation.md)**
+
 1. Add this repository to your Home Assistant add-on store
 2. Install the Claude Terminal add-on
 3. Start the add-on
