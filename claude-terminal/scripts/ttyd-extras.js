@@ -258,7 +258,8 @@
 
     // The part of this page that is on screen. The on-screen keyboard can lie
     // over the page, and only the outermost window (Home Assistant, around
-    // this frame) reliably knows how much is left.
+    // this frame) reliably knows how much is left. Null while you are zoomed
+    // in: then less is on screen, but nothing should move.
     function visibleArea() {
         var view = win.visualViewport;
         var offset = 0;
@@ -271,6 +272,7 @@
             // Inside a page from another address: use our own window
         }
         if (!view) return { top: 0, bottom: win.innerHeight };
+        if (view.scale > 1.01) return null;
         return {
             top: Math.max(0, view.offsetTop - offset),
             bottom: Math.min(win.innerHeight, view.offsetTop + view.height - offset)
@@ -281,6 +283,7 @@
     var lastHeight = 0;
     function layout() {
         var area = visibleArea();
+        if (!area) return;
         var barTop = Math.max(area.top, area.bottom - BAR_HEIGHT);
         var height = barTop - area.top;
         var root = doc.documentElement.style;

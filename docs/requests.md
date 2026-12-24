@@ -44,7 +44,7 @@ B22 to B26 come from comparing with the other forks on 2026-12-24. B19 to B21 we
 Known and open:
 
 - Text pasted while you have scrolled up is lost, because tmux is reading keys as scroll commands at that moment. Press `q` first. Mentioned in the guide.
-- ha-mcp calls the way Claude starts it here ("local stdio") deprecated. It works in 9.5.0; a later release may need another way.
+- ha-mcp calls the way Claude starts it here ("local stdio") deprecated and unsupported. It works in 9.5.0; a later release may need another way.
 - Home Assistant calls `build.yaml` deprecated. It still works; moving it needs a test on a real system.
 
 ## Requests

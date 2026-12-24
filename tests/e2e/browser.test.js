@@ -208,6 +208,15 @@ test('in a real browser', async (t) => {
         assert.ok(screen().includes('typed after'), screen());
     }));
 
+    await t.test('on a phone, each key sends what it says', (s) => phone([], async (f, tap) => {
+        // Older than the one in the add-on: no way to send keys from the page
+        if (!await f.evaluate(() => typeof window.term.input === 'function')) return s.skip('ttyd here is older than 1.7.7');
+        await f.evaluate(() => { window.sent = []; window.term.onData((data) => window.sent.push(data)); });
+        for (const name of ['Escape', 'Tab', 'Left', 'Up', 'Down', 'Right']) await tap(name);
+        const sent = await f.evaluate(() => window.sent.map((data) => data.replace('\x1bO', '\x1b[')));
+        assert.deepStrictEqual(sent, ['\x1b', '\t', '\x1b[D', '\x1b[A', '\x1b[B', '\x1b[C']);
+    }));
+
     await t.test('on a phone, the keys and the last line stay above the on-screen keyboard', () => phone([], async (f, tap, p) => {
         const look = () => f.evaluate(() => {
             const bar = document.querySelector('[role=toolbar]').getBoundingClientRect();

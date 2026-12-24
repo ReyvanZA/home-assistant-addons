@@ -65,15 +65,16 @@ test("the login link is read from Claude's own window, also when another one is 
 
 // Runs the watcher for a number of rounds; onRound can change the world in
 // between. Returns the links it announced to Home Assistant.
-const watch = async (t, rounds, { online = () => true, loggedIn = () => false, account = () => 'a', calls = [], text = `${LOGIN}\n\n` } = {}) => {
+const watch = async (t, rounds, { online = () => true, loggedIn = () => false, account = () => 'a', calls = [], text = `${LOGIN}\n\n`, texts = () => text } = {}) => {
     const box = new Sandbox(t);
-    screen(box, text);
+    screen(box, texts(0));
     box.write('/usr/local/bin/claude-login-url', box.read('/opt/scripts/claude-login-url.sh').replaceAll('/config', box.at('/config')), 0o755);
     fs.mkdirSync(box.at('/data/home/.claude'), { recursive: true });
     for (let i = 0; i <= rounds; i++) {
         box.write(`/round/${i}`, `${online(i) ? 0 : 22} ${loggedIn(i) ? '99999999999999' : '1000'} ${account(i)}`);
+        box.write(`/screens/${i}`, texts(i));
     }
-    const enter = `read -r code expires account < "$SANDBOX/round/$n"; echo "$code" > "$SANDBOX/code"
+    const enter = `read -r code expires account < "$SANDBOX/round/$n"; echo "$code" > "$SANDBOX/code"; cat "$SANDBOX/screens/$n" > "$SANDBOX/screen"
 printf '{"claudeAiOauth":{"expiresAt":%s,"accessToken":"%s"}}' "$expires" "$account" > "$HOME/.claude/.credentials.json"`;
     box.write('/n', '0');
     box.reply('sleep', `n=$(($(cat "$SANDBOX/n") + 1)); echo "$n" > "$SANDBOX/n"
@@ -106,6 +107,15 @@ test('a login link that has been used is not announced again when the login need
 test('the login link is also announced when you are still logged in (B24)', async (t) => {
     // /login to switch accounts, while the old login still works
     assert.strictEqual((await watch(t, 4, { loggedIn: () => true })).length, 1);
+});
+
+test('an older login link further up is not announced again after you have logged in', async (t) => {
+    const newer = LOGIN.replace('xyz_123', 'newer');
+    // First the old one, then a second below it, which is gone once you are in
+    const texts = [`${LOGIN}\n\n`, `${LOGIN}\n\n${newer}\n\n`, `${LOGIN}\n\n`];
+    const sent = await watch(t, 6, { loggedIn: (i) => i >= 4, texts: (i) => texts[Math.min(2, Math.floor(i / 2))] });
+    assert.strictEqual(sent.length, 2);
+    assert.ok(sent[0].includes(LOGIN) && sent[1].includes(newer));
 });
 
 test('the announcement goes when the login changes, not before', async (t) => {

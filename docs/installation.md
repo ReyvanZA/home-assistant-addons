@@ -113,7 +113,7 @@ The first start also downloads the Home Assistant tools in the background. If Cl
 You don't have to change anything. The settings are on the **Configuration** tab, and [the documentation](../claude-terminal/DOCS.md#options) explains each one. Restart the app after a change.
 
 <details>
-<summary>Picture of the Configuration tab with the default settings (from version 2.7.0.1; `ha_mcp_version` is empty now)</summary>
+<summary>Picture of the Configuration tab with the default settings (from version 2.7.0.1; <code>ha_mcp_version</code> is empty now)</summary>
 
 ![The Configuration tab](images/08-options.png)
 

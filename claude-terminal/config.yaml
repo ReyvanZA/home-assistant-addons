@@ -71,6 +71,8 @@ schema:
 # Supervisor moves to relative-path matching these stop matching, which
 # fails safe: backups just grow again.
 #   .cache: XDG_CACHE_HOME (uv's ha-mcp cache lives here)
+#   .local/share/uv/python: a Python that uv downloaded for ha-mcp, about
+#     100 MB. Up to 2.7.0.2 always; now only for ha-mcp before 9.3
 #   home/.claude/cache: Claude Code's own cache
 #   home/.local/bin/claude + .local/share/claude/versions: the native Claude
 #     install (~250 MB). Always excluded together, so a restore never brings
@@ -82,6 +84,7 @@ backup_exclude:
   - "*_claude_terminal/home/.claude/cache"
   - "*_claude_terminal/home/.local/bin/claude"
   - "*_claude_terminal/.local/share/claude/versions"
+  - "*_claude_terminal/.local/share/uv/python"
 
 # Volume mappings for file access
 map:

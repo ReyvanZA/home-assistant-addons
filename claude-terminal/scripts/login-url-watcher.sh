@@ -68,10 +68,10 @@ dismiss
 # switch accounts, shows one while the old login still works. So the notification
 # goes when the saved login has changed, not as soon as there is a valid one.
 #
-# A link that was announced is remembered for good. It can stay on screen long
+# Every link that was announced is remembered for good. One can stay on screen long
 # after it has done its work, and must not be announced again once the login
 # needs renewing.
-last_url=""
+announced=" "
 notified=0
 stamp=""
 
@@ -82,12 +82,12 @@ while true; do
             dismiss
             notified=0
         fi
-        if [ -n "$url" ] && [ "$url" != "$last_url" ]; then
+        if [ -n "$url" ] && [[ "$announced" != *" $url "* ]]; then
             # Taken before announcing, so that even a very quick login is noticed
             stamp=$(login_stamp)
             # Not remembered unless it arrived, so a failure is tried again
             if notify "$url"; then
-                last_url="$url"
+                announced+="$url "
                 notified=1
             fi
         fi
